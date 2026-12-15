@@ -1,7 +1,7 @@
 # Reforger Base  
 
 Author: [RareIridium77](https://github.com/RareIridium77)  
-Version: `0.3 (stable)`
+Version: `0.4.0 (beta)`
 
 Reforger Base is a shared system for Garry's Mod addons under the [Reforger] tag.  
 Its main purpose is to provide a unified damage and logic framework for different vehicle systems, such as:

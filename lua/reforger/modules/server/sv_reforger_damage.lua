@@ -29,6 +29,11 @@ local Damage = {}
 local VehBase = Reforger.VehicleBases
 local VehType = Reforger.VehicleTypes
 
+-- vFire (Dynamic Fire) compatibility. This was previously referenced as an
+-- undefined global (vFireInstalled), so the branch never activated. Checked
+-- lazily so it stays correct regardless of addon load order.
+local function IsVFireInstalled() return istable(vFire) end
+
 Damage.Type = {
     DIRECT = 0,
     TRACED = 1,
@@ -87,8 +92,8 @@ end
 local hasdmgtype = Damage.HasDamageType
 
 function Damage.HasAnyType(dmgType, ...)
-    for _, mask in ipairs({...}) do
-        if hasdmgtype(dmgType, mask) then return true end
+    for i = 1, select("#", ...) do
+        if hasdmgtype(dmgType, (select(i, ...))) then return true end
     end
     return false
 end
@@ -111,9 +116,14 @@ function Damage.FixDamageForce(dmginfo, attacker, victim)
     end
 end
 
-function Damage.IsMeleeDamageType(dmgType) return dmganytype(dmgType, DMG_CLUB, DMG_SLASH) end
-function Damage.IsSmallDamageType(dmgType) return dmganytype(dmgType, DMG_BULLET, DMG_BUCKSHOT, DMG_SLASH, DMG_CLUB) end
-function Damage.IsCollisionDamageType(dmgType) return dmganytype(dmgType, DMG_VEHICLE, DMG_CRUSH) end
+-- Precomputed combined masks: avoid building a vararg list on every hit.
+local MASK_MELEE     = bit.bor(DMG_CLUB, DMG_SLASH)
+local MASK_SMALL     = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SLASH, DMG_CLUB)
+local MASK_COLLISION = bit.bor(DMG_VEHICLE, DMG_CRUSH)
+
+function Damage.IsMeleeDamageType(dmgType) return bit.band(dmgType, MASK_MELEE) ~= 0 end
+function Damage.IsSmallDamageType(dmgType) return bit.band(dmgType, MASK_SMALL) ~= 0 end
+function Damage.IsCollisionDamageType(dmgType) return bit.band(dmgType, MASK_COLLISION) ~= 0 end
 
 function Damage.IsFireDamageType(veh, dmgType)
     if not dmgType then return false end
@@ -126,7 +136,7 @@ function Damage.IsFireDamageType(veh, dmgType)
 
     if vehValid and veh:IsOnFire() then return true end
 
-    if vFireInstalled then
+    if IsVFireInstalled() then
         return dmganytype(dmgType, DMG_BURN, DMG_SLOWBURN, DMG_NEVERGIB, DMG_NERVEGAS)
     end
 

@@ -43,7 +43,7 @@ local cachedConvars = cachedConvars or {}
 local server_prefix = "reforger."
 local client_prefix = "cl_reforger."
 
-function _cacheConvar(convar)
+local function _cacheConvar(convar)
     local fullname = convar:GetName()
     cachedConvars[fullname] = convar:GetString() -- cache initial value
 
@@ -123,7 +123,10 @@ function Reforger.SafeCvar(name, mode, fallback)
     elseif mode == "float" then
         return numered or fallback
     elseif mode == "bool" then
-        return tobool(numered) or fallback
+        -- NOTE: do not use `tobool(numered) or fallback` here:
+        -- a valid "0"/false value would wrongly fall through to fallback.
+        if numered == nil then return fallback end
+        return tobool(numered)
     elseif mode == "string" then
         return value
     end

@@ -25,8 +25,8 @@
     * Manages network setup, global hooks, and reload logic
 
     Versioning:
-    * Reforger.Version     → Current version number ("0.3")
-    * Reforger.VersionType → Release type ("stable")
+    * Reforger.Version     → Current version number ("0.4.0")
+    * Reforger.VersionType → Release type ("beta")
 
     Networking:
     * "Reforger.NotifyDisabled"  → Sent when framework is disabled server-side
@@ -41,7 +41,7 @@
         - Called when a new entity is created
         - Attempts to initialize entity under Reforger if valid
     * GlobalThink()
-        - Runs every ~1ms
+        - Runs every `reforger_think_interval` seconds (0.05 by default)
         - Dispatches `Reforger.GlobalThink` hook for internal logic
 
     Hooks:
@@ -61,8 +61,8 @@ AddCSLuaFile("reforger/core/shared/reforger_loader.lua")
 
 Reforger = Reforger or {}
 
-Reforger.Version = "0.3.1"
-Reforger.VersionType = "stable"
+Reforger.Version = "0.4.0"
+Reforger.VersionType = "beta"
 Reforger.CreatedConvars = Reforger.CreatedConvars or {}
 
 if not Reforger.Init then include("reforger/core/shared/reforger_loader.lua")("reforger") end
@@ -92,8 +92,6 @@ util.AddNetworkString("Reforger.InitializeEntity")
 local function DisableReforger()
     if not istable(Reforger) then return end
     Reforger = {Disabled = true}
-
-    Reforger.Disabled = true
 end
 
 local function InitPostEntity()
@@ -127,11 +125,13 @@ end
 hook.Add("InitPostEntity", "Reforger.InitPostEntity", InitPostEntity)
 
 local nextThink = 0
-local thinkInterval = 0.001
+local thinkInterval = CreateConVar("reforger_think_interval", "0.05",
+    bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+    "Seconds between Reforger.GlobalThink dispatches. 0 = every tick. TUNE IN GAME.", 0, 1)
 
 local function GlobalThink()
     if CurTime() < nextThink then return end
-    nextThink = CurTime() + thinkInterval
+    nextThink = CurTime() + thinkInterval:GetFloat()
 
     if not Reforger.Init then return end
     hook.Run("Reforger.GlobalThink")

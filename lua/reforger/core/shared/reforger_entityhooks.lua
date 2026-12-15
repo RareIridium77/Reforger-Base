@@ -48,11 +48,20 @@ local paramIndexMap = {}
 local indexParamMap = {}
 
 do
-    local idx = 0
+    -- Build the index map from a deterministically ordered key list. pairs() order is
+    -- not guaranteed to match between the server and client Lua states, so indexing by
+    -- pairs() iteration could desync params (client decodes the wrong field). Sorting the
+    -- keys gives the same order on both realms.
+    local orderedKeys = {}
     for k in pairs(Reforger._internal.netParams) do
+        orderedKeys[#orderedKeys + 1] = k
+    end
+    table.sort(orderedKeys)
+
+    for i, k in ipairs(orderedKeys) do
+        local idx = i - 1
         paramIndexMap[k] = idx
         indexParamMap[idx] = k
-        idx = idx + 1
     end
 end
 
@@ -117,12 +126,14 @@ function Reforger:AddEntityModule(idf, func, force)
 end
 
 function Reforger._internal:InitializeEntity(ent)
-    ref = Reforger
+    local ref = Reforger
     if not ref.IsValidReforger(ent) then return end
     if not istable(ref.EntityHooks) then return end
 
     if SERVER then
         timer.Simple(0.2, function() -- // NOTE LVS have delayed initialization for armor parts and other things some reason
+            if not IsValid(ent) then return end -- entity may be removed during the delay
+
             local armorParts = ent._armorParts
             local armorCount = istable(armorParts) and #armorParts or 0
 
