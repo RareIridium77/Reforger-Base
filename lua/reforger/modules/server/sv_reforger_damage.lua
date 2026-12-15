@@ -8,6 +8,7 @@
         * FixDamageForce(dmginfo, attacker, victim) → Ensures valid damage force
         * IsMeleeDamageType(dmgType) → Detects melee damage
         * IsSmallDamageType(dmgType) → Detects small-arms damage
+        * IsBulletDamageType(dmgType) → Detects bullets and shells, explosions are not bullets
         * IsCollisionDamageType(dmgType) → Detects collision damage
         * IsFireDamageType(veh, dmgType) → Detects fire-related damage
         * ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos, force) → Applies direct damage
@@ -84,10 +85,12 @@ end
 -- Precomputed combined masks: avoid building a vararg list on every hit.
 local MASK_MELEE     = bit.bor(DMG_CLUB, DMG_SLASH)
 local MASK_SMALL     = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_SLASH, DMG_CLUB)
+local MASK_BULLET    = bit.bor(DMG_BULLET, DMG_BUCKSHOT, DMG_AIRBOAT, DMG_SNIPER)
 local MASK_COLLISION = bit.bor(DMG_VEHICLE, DMG_CRUSH)
 
 function Damage.IsMeleeDamageType(dmgType) return bit.band(dmgType, MASK_MELEE) ~= 0 end
 function Damage.IsSmallDamageType(dmgType) return bit.band(dmgType, MASK_SMALL) ~= 0 end
+function Damage.IsBulletDamageType(dmgType) return bit.band(dmgType, MASK_BULLET) ~= 0 and bit.band(dmgType, DMG_BLAST) == 0 end
 function Damage.IsCollisionDamageType(dmgType) return bit.band(dmgType, MASK_COLLISION) ~= 0 end
 
 function Damage.IsFireDamageType(veh, dmgType)
@@ -276,7 +279,9 @@ function Damage.HandleRayDamage(veh, dmginfo)
     Reforger.DevLog("Damage Fallof: ", damageFalloff)
     
     local dmgType = dmginfo:GetDamageType()
-    local notvaliddmg = Damage.IsCollisionDamageType(dmgType) or Damage.IsFireDamageType(veh, dmgType)
+    -- Any damage of a burning vehicle counts as fire, bullets still have to go through.
+    local isFire = not Damage.IsBulletDamageType(dmgType) and Damage.IsFireDamageType(veh, dmgType)
+    local notvaliddmg = Damage.IsCollisionDamageType(dmgType) or isFire
 
     if notvaliddmg then return end
 

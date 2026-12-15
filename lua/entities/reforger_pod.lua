@@ -75,8 +75,6 @@ local IsIgnoredDamageType = { -- reforger_pod uses this
     [DMG_PARALYZE] = true
 }
 
-local MASK_BULLET = bit.bor(DMG_BULLET, DMG_AIRBOAT, DMG_SNIPER)
-
 local seqAdjustments = {
     sit_rollercoaster = { maxZ = 1.9, minZ = 0.1, offset = -2 },
     sit               = { maxZ = 1.9, minZ = 0.1, offset = -5 },
@@ -221,11 +219,6 @@ local function GetHitDirection(dmginfo, attacker)
     if isvector(aim) and not aim:IsZero() then return aim end
 end
 
--- IsFireDamageType counts everything as fire when the vehicle burns, and DMG_DIRECT for Glide.
-local function IsBulletHit(dmgType, isTraced)
-    return isTraced or bit.band(dmgType, MASK_BULLET) ~= 0 and bit.band(dmgType, DMG_BLAST) == 0
-end
-
 function ENT:OnTakeDamage(dmginfo)
     if not isvector(self.pseudoPos) or not isangle(self.pseudoAng) then return end
 
@@ -249,7 +242,9 @@ function ENT:OnTakeDamage(dmginfo)
     local vehBase = self.VehicleBase.reforgerBase
 
     local isReforgerType = Reforger.IsValidReforger(inflictor)
-    local isFire = not IsBulletHit(dmgType, isTraced) and RDamage.IsFireDamageType(self.VehicleBase, dmgType)
+    -- IsFireDamageType counts everything as fire when the vehicle burns, and DMG_DIRECT (traced hits) for Glide.
+    local isBullet = isTraced or RDamage.IsBulletDamageType(dmgType)
+    local isFire = not isBullet and RDamage.IsFireDamageType(self.VehicleBase, dmgType)
     if not isReforgerType and IsIgnoredDamageType[dmgType] or isFire then
         RDamage.ApplyPlayerDamage(self.Player, damage, attacker, inflictor, nil)
         return
