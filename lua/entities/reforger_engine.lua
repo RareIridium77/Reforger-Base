@@ -14,11 +14,7 @@
 
     Constants:
     * COLLISION_BOUNDS → Defines bounding box of fake engine
-    * ENGINE_HEALTH    → Base engine HP (Simfphys)
-    * DAMAGE_REDUCTION → Damage multiplier for Simfphys
-    * DAMAGE_RAND_MIN/MAX → Glide random damage scaling
-    * STALL_THRESHOLD  → Simfphys: chance to stall engine
-    * FIRE_THRESHOLD   → Simfphys: chance to ignite
+    * Convars reforger.engine.*, see reforger_config.lua
     * DEBUG_*          → Debug overlay visuals
 
     Lifecycle:
@@ -52,19 +48,13 @@ local COLLISION_BOUNDS = {
 }
 
 local COLLISION_GROUP  = COLLISION_GROUP_WEAPON -- solid to bullets
-local ENGINE_HEALTH    = 350                   -- simfphys engine health
-local DAMAGE_REDUCTION = 0.35                  -- multiplier for simfphys damage
-local DAMAGE_RAND_MIN  = 0.10                  -- glide: min random damage
-local DAMAGE_RAND_MAX  = 0.25                  -- glide: max random damage
-
-local STALL_THRESHOLD  = 0.75                  -- simfphys: engine stall threshold
-local FIRE_THRESHOLD   = 0.35                  -- simfphys: fire trigger threshold
-
 local DEBUG_DURATION   = 2                     -- debugoverlay duration
 local DEBUG_COLOR_HIT  = Color(255, 50, 50, 248)
 local DEBUG_COLOR_BOX  = Color(255, 50, 50, 49)
 
 if CLIENT then return end
+
+local CFG = Reforger.Config.Engine -- live convars, see reforger_config.lua
 
 function ENT:InitReforgerEntity()
     self.min = COLLISION_BOUNDS.min
@@ -101,7 +91,7 @@ function ENT:SetEngineData(data)
     self:SetAngles(self.VehicleBase:GetAngles())
     self:SetParent(self.VehicleBase)
 
-    self.simMaxHealth = ENGINE_HEALTH
+    self.simMaxHealth = CFG.Health
     self.simHealth = self.simMaxHealth
 
     debugoverlay.Sphere(pos, 10, DEBUG_DURATION, Color(25, 25, 255), true)
@@ -134,21 +124,21 @@ function ENT:OnTakeDamage(dmginfo)
 
     if vehBase == "glide" and vehicle.TakeEngineDamage then
         if not vehicle:IsEngineStarted() then return end
-        vehicle:TakeEngineDamage(damage * math.Rand(DAMAGE_RAND_MIN, DAMAGE_RAND_MAX))
+        vehicle:TakeEngineDamage(damage * math.Rand(CFG.DamageGlideMin, CFG.DamageGlideMax))
 
     elseif vehBase == "simfphys" then
         if not vehicle:EngineActive() then return end
 
-        self.simHealth = math.Clamp(self.simHealth - damage * DAMAGE_REDUCTION, -self.simMaxHealth, self.simMaxHealth)
+        self.simHealth = math.Clamp(self.simHealth - damage * CFG.DamageSimfphys, -self.simMaxHealth, self.simMaxHealth)
         local healthFrac = self.simHealth / self.simMaxHealth
 
-        if healthFrac < STALL_THRESHOLD and healthFrac > FIRE_THRESHOLD then
+        if healthFrac < CFG.Stall and healthFrac > CFG.Fire then
             if vehicle:EngineActive() then
                 vehicle:DamageStall()
             end
         end
 
-        if healthFrac < FIRE_THRESHOLD then
+        if healthFrac < CFG.Fire then
             vehicle:SetOnFire(true)
         end
     end

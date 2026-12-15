@@ -33,6 +33,8 @@ local VehBase = Reforger.VehicleBases
 local VehType = Reforger.VehicleTypes
 local isdevmode = Reforger.IsDeveloper
 
+local CFG = Reforger.Config.Rotor
+
 local random = math.random
 local runhook = hook.Run
 
@@ -73,7 +75,7 @@ function Rotors.RotorsGetDamage(veh, dmginfo)
         if rotor.GetHP then
             rotor.rotorHealth = rotor:GetHP()
         else
-            rotor.rotorHealth = Reforger.GetHealth(veh) * 0.15
+            rotor.rotorHealth = Reforger.GetHealth(veh) * CFG.HealthPart
         end
     end
 
@@ -134,10 +136,10 @@ function Rotors.IsRotorSpinning(rotor)
     local isSpinning = false
     
     if vehBase == VehBase.Glide then
-        isSpinning = rotor.spinMultiplier > 0.2
+        isSpinning = rotor.spinMultiplier > CFG.SpinGlide
     elseif vehBase == VehBase.LVS then
         local base = rotor:GetBase()
-        isSpinning = base:GetThrottle() > 0.5
+        isSpinning = base:GetThrottle() > CFG.SpinLVS
     end
 
     return isSpinning
@@ -175,7 +177,7 @@ function Rotors.FindRotorAlongRay(veh, dmginfo)
             radius = ent.radius
         end
 
-        radius = radius * 0.35
+        radius = radius * CFG.RadiusScale
         local mins, maxs = Vector(-radius, -radius, -1), Vector(radius, radius, 1)
 
         if dmgPos:Distance(veh:GetPos()) > Len * 5 then

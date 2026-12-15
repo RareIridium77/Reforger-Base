@@ -14,12 +14,7 @@
     * CallDamageHook       → Damage processed locally, not hook
 
     Constants:
-    * COLLISION_UPDATE_INTERVAL → Interval for hitbox recalculation
-    * HEAD_ZONE_RATIO           → Proportion of box height for head zone
-    * DAMAGE_REDUCTION_*        → Multipliers for armored & traced damage
-    * EXTENT_SCALE / MARGIN     → Adjusts collision bounds size
-    * HEADSHOT_ZONE_*           → Defines headshot detection region
-    * TRACE_LENGTH / BACK_OFFSET→ Used for ray-OBB intersection checks
+    * Convars reforger.pod.*, see reforger_config.lua
 
     Lifecycle:
     * InitReforgerEntity()
@@ -90,35 +85,7 @@ local seqAdjustments = {
     cwalk_revolver    = { maxZ = 2.75, minZ = 0.23 },
 }
 
-local COLLISION_UPDATE_INTERVAL   = 0.025 -- per 25ms update hitbox
-local HEAD_ZONE_RATIO             = 0.7225 -- relative head position in hitbox
-local COLLISION_MARGIN            = 1.5    -- expand OBB
-local EYE_OFFSET                  = 35     -- eye offset from center
-
--- Damage multipliers
-local DAMAGE_REDUCTION_ARMORED    = 0.35
-local DAMAGE_REDUCTION_NONTRACE   = 0.85
-local DAMAGE_REDUCTION_NONTRACE_ARMOR_BLOCK = 0.40 -- no trace, but armored
-
--- Extents / bounds
-local DEFAULT_MAXZ_MULTIPLIER     = 1.9
-local DEFAULT_MINZ_MULTIPLIER     = 0.1
-local EXTENT_SCALE                = 0.85
-local EXTENT_MARGIN               = Vector(17, 17, 20) -- add extent
-
--- Headshot zone
-local HEADSHOT_ZONE_BOTTOM_OFFSET = 2
-local HEADSHOT_ZONE_TOP_OFFSET    = 11
-local HEAD_BONE_HEIGHT_MULT       = 1.05
-local HEAD_EXTRA_MARGIN_RATIO     = 0.2
-
--- Eye calc
-local EYE_DIR_DISTANCE            = 35
-local EYE_CENTER_BLEND            = 0.5
-
--- Trace
-local TRACE_LENGTH                = 256
-local TRACE_BACK_OFFSET           = 5
+local CFG = Reforger.Config.Pod -- live convars, see reforger_config.lua
 
 function ENT:InitReforgerEntity()
     if CLIENT then return end
@@ -162,7 +129,7 @@ function ENT:Think()
     local offset = self.Vehicle:GetForward() * (adjust and adjust.offset or 0)
 
     self.pseudoPos, self.pseudoAng = vehPos + offset, vehAng
-    self.headZone = self.pseudoPos.z + (self.pseudoMax.z * HEAD_ZONE_RATIO)
+    self.headZone = self.pseudoPos.z + (self.pseudoMax.z * CFG.HeadZone)
 
     local extraZ = 0
 
@@ -178,9 +145,9 @@ function ENT:Think()
         local headPos = self.Player:GetBonePosition(self.headBoneID)
         if headPos and headPos.z > self.pseudoPos.z + self.pseudoMax.z then
             local relativeHeadZ = headPos.z - self.pseudoPos.z
-            self.pseudoMax.z = relativeHeadZ * HEAD_BONE_HEIGHT_MULT
-            self.headZone = self.pseudoPos.z + (self.pseudoMax.z * HEAD_ZONE_RATIO)
-            extraZ = (self.pseudoMax.z - self.pseudoMin.z) * HEAD_EXTRA_MARGIN_RATIO --margin for extent
+            self.pseudoMax.z = relativeHeadZ * CFG.HeadBoneScale
+            self.headZone = self.pseudoPos.z + (self.pseudoMax.z * CFG.HeadZone)
+            extraZ = (self.pseudoMax.z - self.pseudoMin.z) * CFG.HeadMargin --margin for extent
             Reforger.DevLog(("[FakeCollision] Adjusted pseudoMax.z to head bone height: %.2f"):format(self.pseudoMax.z))
         end
     end
@@ -195,16 +162,16 @@ function ENT:Think()
             newMax.z = newMax.z * adjust.maxZ
             newMin.z = newMax.z * adjust.minZ
         else
-            newMax.z, newMin.z = newMax.z * DEFAULT_MAXZ_MULTIPLIER, newMax.z * DEFAULT_MINZ_MULTIPLIER
+            newMax.z, newMin.z = newMax.z * CFG.MaxZ, newMax.z * CFG.MinZ
         end
 
-        self.pseudoMin, self.pseudoMax = newMin * EXTENT_SCALE, newMax * EXTENT_SCALE
-        self.headZone = self.pseudoPos.z + (self.pseudoMax.z * HEAD_ZONE_RATIO)
+        self.pseudoMin, self.pseudoMax = newMin * CFG.BoundsScale, newMax * CFG.BoundsScale
+        self.headZone = self.pseudoPos.z + (self.pseudoMax.z * CFG.HeadZone)
         Reforger.DevLog(('[FakeCollision] Updated pseudo-bounds for %s (%d)'):format(seqName, seqID))
     end
 
     local eyeDir = (self.Player:EyePos() - self.pseudoPos):GetNormalized()
-    local eyePos = self.pseudoPos + eyeDir * EYE_OFFSET
+    local eyePos = self.pseudoPos + eyeDir * CFG.EyeOffset
     local center = (eyePos + self.pseudoPos) * 0.5
     local extent = Vector(
         math.abs(eyePos.x - self.pseudoPos.x),
@@ -216,7 +183,7 @@ function ENT:Think()
     
     if podPos:DistToSqr(center) > 1 then self:SetPos(center) end
     
-    extent:Add(EXTENT_MARGIN + Vector(0, 0, extraZ))
+    extent:Add(Vector(CFG.ExtentXY, CFG.ExtentXY, CFG.ExtentZ + extraZ))
 
     if not self.lastExtent or self.lastExtent ~= extent then
         self.lastExtent = extent
@@ -229,7 +196,7 @@ function ENT:Think()
         debugoverlay.BoxAngles(self:GetPos(), -extent, extent, self:GetAngles(), 0.06, Color(255, 255, 255, 10))
     end
 
-    self:NextThink(CurTime() + COLLISION_UPDATE_INTERVAL)
+    self:NextThink(CurTime() + CFG.UpdateInterval)
     return true
 end
 
@@ -273,7 +240,7 @@ function ENT:OnTakeDamage(dmginfo)
 
     if vehBase == Reforger.VehicleBases.Simfphys and GetConVar("sv_simfphys_playerdamage"):GetInt() <= 0 then return end
 
-    local margin = COLLISION_MARGIN
+    local margin = CFG.HitMargin
 
     local expandedMin = self.pseudoMin - Vector(margin, margin, margin)
     local expandedMax = self.pseudoMax + Vector(margin, margin, margin)
@@ -292,10 +259,10 @@ function ENT:OnTakeDamage(dmginfo)
         if force:IsZero() then return end
         aimVector = force:GetNormalized()
     end
-    local start = damagePos - (aimVector * TRACE_BACK_OFFSET)
+    local start = damagePos - (aimVector * CFG.TraceBack)
     local hitPos, _, hit = util.IntersectRayWithOBB(
         start,
-        aimVector * TRACE_LENGTH,
+        aimVector * CFG.TraceLength,
         self.pseudoPos,
         self.pseudoAng,
         expandedMin,
@@ -310,7 +277,7 @@ function ENT:OnTakeDamage(dmginfo)
         Reforger.DevLog("Damage is trace? ", isTraced, " Damage type: ", dmginfo:GetDamageBonus())
         
         local eyeDir = (self.Player:EyePos() - self.pseudoPos):GetNormalized()
-        local eyePos = self.pseudoPos + eyeDir * 35
+        local eyePos = self.pseudoPos + eyeDir * CFG.EyeOffset
         local center = (eyePos + self.pseudoPos) * 0.5
         local trace = util.TraceLine({ start = center, endpos = hitPos, filter = self:GetTraceFilter() })
         if trace.Hit and trace.Entity ~= self.Vehicle then
@@ -319,7 +286,7 @@ function ENT:OnTakeDamage(dmginfo)
     end
 
     if isTraced and self.VehicleBase.reforgerType == "armored" then
-        damage = DAMAGE_REDUCTION_ARMORED * damage
+        damage = CFG.DamageArmored * damage
     end
 
     if damage <= 0 then return end
@@ -328,11 +295,11 @@ function ENT:OnTakeDamage(dmginfo)
     local plyZ = self.Player:GetPos().z + self.Player:OBBMins().z
     if hitPos.z < plyZ then return end
 
-    local headBottom = self.headZone + HEADSHOT_ZONE_BOTTOM_OFFSET
-    local headTop = self.headZone + HEADSHOT_ZONE_TOP_OFFSET
+    local headBottom = self.headZone + CFG.HeadBottom
+    local headTop = self.headZone + CFG.HeadTop
 
     local isHeadshot = hitPos.z >= headBottom and hitPos.z <= headTop
-    local finalDamage = isHeadshot and damage or isTraced and damage * DAMAGE_REDUCTION_NONTRACE_ARMOR_BLOCK or damage * DAMAGE_REDUCTION_NONTRACE
+    local finalDamage = isHeadshot and damage or isTraced and damage * CFG.DamageTraced or damage * CFG.DamageDirect
 
     if isHeadshot then
         Reforger.DoInDev(function()

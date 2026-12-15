@@ -19,6 +19,8 @@
         * CreateConvar(name, value, helptext, min, max)
             - Creates convar with proper prefix depending on realm
             - Stores and reuses references in Reforger.CreatedConvars
+        * ConvarTable(prefix, defs)
+            - Creates a group of numeric convars and returns a table that reads them live
         * Convar(name)
             - Returns convar reference if it exists
         * SafeCvar(name, mode, fallback)
@@ -85,6 +87,24 @@ function Reforger.CreateConvar(name, value, helptext, min, max)
     _cacheConvar(Reforger.CreatedConvars[fullname])
 
     return Reforger.CreatedConvars[fullname]
+end
+
+-- Table whose fields are read live from convars, so code keeps using plain fields
+-- and every value can be changed in the console without a reload.
+-- defs: list of { field, convar name after the prefix, default, help, min, max }
+function Reforger.ConvarTable(prefix, defs)
+    local convars = {}
+
+    for _, def in ipairs(defs) do
+        convars[def[1]] = Reforger.CreateConvar(prefix .. "." .. def[2], tostring(def[3]), def[4], def[5], def[6])
+    end
+
+    return setmetatable({}, {
+        __index = function(_, key)
+            local convar = convars[key]
+            return convar and convar:GetFloat()
+        end
+    })
 end
 
 function Reforger.Convar(name)

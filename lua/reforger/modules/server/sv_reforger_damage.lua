@@ -39,47 +39,12 @@ Damage.Type = {
     TRACED = 1,
 }
 
-Damage.Multipliers = {
-    SmallToArmored = 0.25
-}
+-- Live convar tables, see core/server/reforger_config.lua
+local CFG = Reforger.Config.Damage
+local FIRE = Reforger.Config.Fire
 
-Damage.CollisionConfig = {
-    light = {
-        minVelocity = 550,
-        fireChance = 0.5,
-        explodeChance = 0.1,
-        minDelay = 1,
-        maxDelay = 2.0
-    },
-    armored = {
-        minVelocity = 800,
-        fireChance = 0.1,
-        explodeChance = 0.05,
-        minDelay = 2.0,
-        maxDelay = 4.0
-    },
-    plane = {
-        minVelocity = 750,
-        fireChance = 0.1,
-        explodeChance = 0.75,
-        minDelay = 0.25,
-        maxDelay = 0.75
-    },
-    helicopter = {
-        minVelocity = 450,
-        fireChance = 0.75,
-        explodeChance = 0.25,
-        minDelay = 2,
-        maxDelay = 7
-    },
-    undefined = {
-        minVelocity = 500,
-        fireChance = 0.5,
-        explodeChance = 0.5,
-        minDelay = 1.5,
-        maxDelay = 3.0
-    }
-}
+Damage.Multipliers = CFG
+Damage.CollisionConfig = Reforger.Config.Collision
 
 local hrun = hook.Run
 
@@ -111,7 +76,7 @@ function Damage.FixDamageForce(dmginfo, attacker, victim)
         local delta = (victim:GetPos() - attk:GetPos())
         local dir = delta:IsZero() and VectorRand() or delta:GetNormalized()
 
-        local pushStrength = 2 -- arbitrary low force
+        local pushStrength = CFG.PushForce
         dmginfo:SetDamageForce(dir * pushStrength)
     end
 end
@@ -196,7 +161,7 @@ function Damage.DamageParts(veh, damage)
 
     if isnumber(damage) and damage <= 0 then return end
 
-    local newDamage = isnumber(damage) and damage or 10
+    local newDamage = isnumber(damage) and damage or CFG.PartsDefault
 
     if istable(veh._dmgParts) and #veh._dmgParts > 0 then
         for _, part in ipairs(veh._dmgParts) do
@@ -239,12 +204,12 @@ function Damage.HandleCollisionDamage(veh, dmginfo)
         end
 
         if canExplode then
-            Damage.IgniteLimited(veh, veh:BoundingRadius(), 2)
+            Damage.IgniteLimited(veh, veh:BoundingRadius(), CFG.CollisionRepeats)
         else
-            timer.Simple(math.Rand(0.5, 2), function()
+            timer.Simple(math.Rand(CFG.CollisionFireMin, CFG.CollisionFireMax), function()
                 if not IsValid(veh) then return end
 
-                Damage.IgniteLimited(veh, veh:BoundingRadius(), 2)
+                Damage.IgniteLimited(veh, veh:BoundingRadius(), CFG.CollisionRepeats)
             end)
         end
     end
@@ -253,9 +218,7 @@ function Damage.HandleCollisionDamage(veh, dmginfo)
         local delay = 0
 
         if canIgnite then
-            local minDelay = cfg.minDelay or 1.5
-            local maxDelay = cfg.maxDelay or 2.0
-            delay = math.Rand(minDelay, maxDelay)
+            delay = math.Rand(cfg.minDelay, cfg.maxDelay)
         end
 
         timer.Simple(delay, function()
@@ -276,8 +239,8 @@ function Damage.HandleRayDamage(veh, dmginfo)
 	local force = dmginfo:GetDamageForce()
     local dmgDir = force:IsZero() and Vector(0, 0, -1) or force:GetNormalized()
 
-	local start = dmgPos - dmgDir * (Len * 0.1)
-	local finish = start + dmgDir * Len * 2
+	local start = dmgPos - dmgDir * (Len * CFG.RayBack)
+	local finish = start + dmgDir * Len * CFG.RayLength
 
     local tr = util.TraceLine({
         start = start,
@@ -305,9 +268,9 @@ function Damage.HandleRayDamage(veh, dmginfo)
 
     -- Damage reducing: Warthunder Technology 🤣
     local travelDist = dmgPos:Distance(tr.HitPos)
-    local maxDist = Len * 2
+    local maxDist = Len * CFG.RayLength
     local damageFalloff = 1 - (travelDist / maxDist)
-    damageFalloff = math.Clamp(damageFalloff, 0.1, 1) -- minimum is 10%
+    damageFalloff = math.Clamp(damageFalloff, CFG.RayFalloffMin, 1)
 
     Reforger.DevLog("Damage Fallof: ", damageFalloff)
     
@@ -322,7 +285,7 @@ function Damage.HandleRayDamage(veh, dmginfo)
     local isSmall = Damage.IsSmallDamageType(dmgType)
 
     if isSmall and veh.reforgerType == VehType.ARMORED then
-        finalDmg = finalDmg * (Damage.Multipliers.SmallToArmored or 0.25)
+        finalDmg = finalDmg * CFG.SmallToArmored
     end
 
     Damage.ApplyDamageToEnt(hitEnt, finalDmg, dmginfo:GetAttacker(), dmginfo:GetInflictor(), Damage.Type.TRACED, tr.HitPos)
@@ -338,14 +301,14 @@ function Damage.IgniteLimited(ent, size, repeatCount)
     if id <= 0 then return end
 
     local radius = size or ent:BoundingRadius()
-    local maxRepeats = repeatCount or 5
+    local maxRepeats = repeatCount or FIRE.Repeats
     local repeats = 0
     local timerID = "reforger_limited_fire_" .. id
 
     ent._ignitingForever = true
-    ent:Ignite(5, radius)
+    ent:Ignite(FIRE.Duration, radius)
 
-    timer.Create(timerID, 4.75, 0, function()
+    timer.Create(timerID, FIRE.Interval, 0, function()
         if not IsValid(ent) then
             timer.Remove(timerID)
             return
@@ -360,7 +323,7 @@ function Damage.IgniteLimited(ent, size, repeatCount)
         end
 
         ent:Extinguish()
-        ent:Ignite(5, radius)
+        ent:Ignite(FIRE.Duration, radius)
     end)
 end
 

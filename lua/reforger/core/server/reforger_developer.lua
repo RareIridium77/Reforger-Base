@@ -22,6 +22,7 @@
         * Framework:
             - framework.init → Manual Reforger init
             - framework.table → Print Reforger table
+            - framework.config → List convars that differ from their defaults
             - framework.reload → Reload framework & modules
         * Vehicle:
             - vehicle.destroy → Explodes/destroys entity
@@ -111,6 +112,19 @@ end)
 Reforger.CreateAdminCommand("framework.reload", "Reload whole reforger framework and modules including", function(ply)
     hook.Run("Reforger.Reload")
     ply:ChatPrint("Reforger scripts reloaded.")
+end)
+
+Reforger.CreateAdminCommand("framework.config", "Lists Reforger convars that differ from their defaults", function(ply)
+    local changed = 0
+
+    for name, convar in SortedPairs(Reforger.CreatedConvars) do
+        if convar:GetString() ~= convar:GetDefault() then
+            changed = changed + 1
+            ply:PrintMessage(HUD_PRINTCONSOLE, name .. " " .. convar:GetString() .. "  (default " .. convar:GetDefault() .. ")")
+        end
+    end
+
+    ply:PrintMessage(HUD_PRINTCONSOLE, "[Reforger] changed values: " .. changed)
 end)
 
 --- [ VEHICLE DIRECT COMMANDS ] ---
