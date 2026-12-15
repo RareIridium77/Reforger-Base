@@ -70,6 +70,16 @@ Handles Simfphys & Glide engine entities.
 
 ---
 
+## Vehicles
+One set of functions for every vehicle base. Only LVS has an adapter for now.
+
+- **Functions**
+  - `Reforger.Vehicle.GetAdapter(vehicle)` → Functions of its base or nil: seats, doors, state, keys, teams  
+  - `Reforger.Vehicle.GetTraceFilter(vehicle)` → Vehicle, its crew and their hitboxes  
+  - `Reforger.Vehicle.AddAdapter(name, adapter)` → Adds a vehicle base  
+
+---
+
 ## Pods
 Manages collision pods for players inside vehicles.
 

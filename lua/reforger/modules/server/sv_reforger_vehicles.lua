@@ -1,0 +1,70 @@
+--[[
+    Vehicles Module for Reforger
+    - One set of functions for every vehicle base, addons do not need to know LVS, Glide or Simfphys
+    - Reforger.Vehicle.GetAdapter(vehicle) returns the functions of its base, nil if there is no adapter yet
+    - Functions are called with a dot: adapter.GetDriverSeat(vehicle)
+    - Every adapter is one file, see lvs/sv_reforger_lvs_vehicle.lua. Missing functions are taken from DEFAULTS
+]]
+
+Reforger = Reforger or {}
+Reforger.Vehicle = Reforger.Vehicle or {}
+
+local Vehicle = Reforger.Vehicle
+Vehicle.Adapters = Vehicle.Adapters or {} -- [name of the base] = adapter
+
+local DEFAULTS = {
+    -- Seats
+    GetVehicles = function() return {} end,
+    GetDriverSeat = function(vehicle) return NULL end,
+    GetPassengerSeats = function(vehicle) return {} end,
+    IsDoorOpen = function(vehicle, seat) return false end,
+
+    -- State
+    IsReady = function(vehicle) return true end, -- false while the base still builds the vehicle
+    GetKind = function(vehicle) return "undefined" end, -- car, tank, bike, plane, helicopter...
+    IsDestroyed = function(vehicle) return false end, -- can not be used any more, wrecks too
+    IsExploded = function(vehicle) return false end, -- asked on removal: was it an explosion or a cleanup
+    IsLocked = function(vehicle) return false end,
+    IsAI = function(vehicle) return false end, -- driven by the AI of the base
+    GetForward = function(vehicle) return vehicle:GetForward() end,
+
+    -- Things that weapons and crosshair of the vehicle go through
+    GetIgnored = function(vehicle) return {} end,
+    AddIgnored = function(vehicle, ent) end,
+    RemoveIgnored = function(vehicle, ent) end,
+
+    -- Driving. controls: steer from -1 (left) to 1 (right), throttle, boost, brake, reverse, handbrake
+    CanDrive = function(vehicle, ply) return false end,
+    IsEngineOn = function(vehicle) return false end,
+    UseAutomaticGear = function(vehicle) end,
+    PressKeys = function(vehicle, ply, controls) end,
+    ReleaseKeys = function(ply) end,
+
+    -- Teams, nil when the base has none
+    GetPlayerTeam = function(ply) return nil end,
+    SetPlayerTeam = function(ply, number) end,
+    SetVehicleTeam = function(vehicle, number) end,
+}
+
+function Vehicle.AddAdapter(name, adapter)
+    Vehicle.Adapters[name] = setmetatable(adapter, { __index = DEFAULTS })
+end
+
+function Vehicle.GetAdapter(vehicle)
+    if Reforger.Disabled or not IsValid(vehicle) then return nil end
+    return Vehicle.Adapters[Reforger.GetVehicleBase(vehicle)]
+end
+
+-- The vehicle itself, everything it ignores, its crew and their hitboxes.
+function Vehicle.GetTraceFilter(vehicle)
+    local adapter = Vehicle.GetAdapter(vehicle)
+    local filter = adapter and table.Copy(adapter.GetIgnored(vehicle)) or {}
+    table.insert(filter, vehicle)
+
+    for _, ply in ipairs(Reforger.Scanners.GetEveryone(vehicle)) do
+        table.insert(filter, ply)
+        if IsValid(ply.reforgerPod) then table.insert(filter, ply.reforgerPod) end
+    end
+
+    return filter
+end
