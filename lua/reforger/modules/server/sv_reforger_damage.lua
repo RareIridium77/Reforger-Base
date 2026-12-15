@@ -10,7 +10,7 @@
         * IsSmallDamageType(dmgType) → Detects small-arms damage
         * IsCollisionDamageType(dmgType) → Detects collision damage
         * IsFireDamageType(veh, dmgType) → Detects fire-related damage
-        * ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos) → Applies direct damage
+        * ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos, force) → Applies direct damage
         * ApplyPlayerDamage(ply, ...) → Applies damage to a single player
         * ApplyPlayersDamage(veh, dmginfo) → Applies damage to all players in a vehicle
         * DamageParts(veh, damage) → Reduces HP of vehicle parts
@@ -108,7 +108,7 @@ function Damage.IsFireDamageType(veh, dmgType)
     return dmganytype(dmgType, DMG_BURN, DMG_SLOWBURN)
 end
 
-function Damage.ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos)
+function Damage.ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos, force)
     if not IsValid(ent) then return false end
     if not isnumber(damage) or damage <= 0 then return false end
 
@@ -124,6 +124,7 @@ function Damage.ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos)
     dmg:SetInflictor(inflictor)
     dmg:SetDamageType(DMG_DIRECT)
     dmg:SetDamagePosition(pos or ent:GetPos())
+    if isvector(force) then dmg:SetDamageForce(force) end -- reforger_pod takes the bullet direction from it
 
     if isnumber(custom) and custom > 0 and custom < 4096 then
         dmg:SetDamageBonus(custom) -- Upd: changed SetDamageCustom -> SetDamageBonus because it's not work
@@ -288,7 +289,7 @@ function Damage.HandleRayDamage(veh, dmginfo)
         finalDmg = finalDmg * CFG.SmallToArmored
     end
 
-    Damage.ApplyDamageToEnt(hitEnt, finalDmg, dmginfo:GetAttacker(), dmginfo:GetInflictor(), Damage.Type.TRACED, tr.HitPos)
+    Damage.ApplyDamageToEnt(hitEnt, finalDmg, dmginfo:GetAttacker(), dmginfo:GetInflictor(), Damage.Type.TRACED, tr.HitPos, force)
 end
 
 function Damage.IgniteLimited(ent, size, repeatCount)

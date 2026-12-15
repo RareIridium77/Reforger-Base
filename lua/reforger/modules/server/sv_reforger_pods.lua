@@ -18,15 +18,16 @@ local function AddPlayerCollision(ply, veh)
         return
     end
 
-    local pod = ents.Create("reforger_pod")
-    if not IsValid(pod) then return end
-
     local baseVehicle = veh:GetParent()
     local base = baseVehicle and baseVehicle.reforgerBase or nil
     if base == nil then return end
 
     timer.Simple(0, function()
         if not IsValid(baseVehicle) or not IsValid(veh) or not IsValid(ply) then return end
+        if ply:GetVehicle() ~= veh then return end -- left already
+
+        local pod = ents.Create("reforger_pod")
+        if not IsValid(pod) then return end
 
         pod:SetVehicleBase(baseVehicle)
         pod:SetVehicle(veh)

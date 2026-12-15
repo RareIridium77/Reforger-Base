@@ -75,6 +75,8 @@ local IsIgnoredDamageType = { -- reforger_pod uses this
     [DMG_PARALYZE] = true
 }
 
+local MASK_BULLET = bit.bor(DMG_BULLET, DMG_AIRBOAT, DMG_SNIPER)
+
 local seqAdjustments = {
     sit_rollercoaster = { maxZ = 1.9, minZ = 0.1, offset = -2 },
     sit               = { maxZ = 1.9, minZ = 0.1, offset = -5 },
@@ -210,6 +212,20 @@ function ENT:GetTraceFilter()
     end
 end
 
+-- Direction of the bullet. The view of the attacker is wrong for turrets and ricochets, so it is only a fallback.
+local function GetHitDirection(dmginfo, attacker)
+    local force = dmginfo:GetDamageForce()
+    if not force:IsZero() then return force:GetNormalized() end
+
+    local aim = attacker.GetAimVector and attacker:GetAimVector()
+    if isvector(aim) and not aim:IsZero() then return aim end
+end
+
+-- IsFireDamageType counts everything as fire when the vehicle burns, and DMG_DIRECT for Glide.
+local function IsBulletHit(dmgType, isTraced)
+    return isTraced or bit.band(dmgType, MASK_BULLET) ~= 0 and bit.band(dmgType, DMG_BLAST) == 0
+end
+
 function ENT:OnTakeDamage(dmginfo)
     if not isvector(self.pseudoPos) or not isangle(self.pseudoAng) then return end
 
@@ -233,7 +249,8 @@ function ENT:OnTakeDamage(dmginfo)
     local vehBase = self.VehicleBase.reforgerBase
 
     local isReforgerType = Reforger.IsValidReforger(inflictor)
-    if not isReforgerType and IsIgnoredDamageType[dmgType] or RDamage.IsFireDamageType(self.VehicleBase, dmgType) then
+    local isFire = not IsBulletHit(dmgType, isTraced) and RDamage.IsFireDamageType(self.VehicleBase, dmgType)
+    if not isReforgerType and IsIgnoredDamageType[dmgType] or isFire then
         RDamage.ApplyPlayerDamage(self.Player, damage, attacker, inflictor, nil)
         return
     end
@@ -245,24 +262,13 @@ function ENT:OnTakeDamage(dmginfo)
     local expandedMin = self.pseudoMin - Vector(margin, margin, margin)
     local expandedMax = self.pseudoMax + Vector(margin, margin, margin)
 
-    local aimVector = Vector(0, 0, 0)
+    local direction = GetHitDirection(dmginfo, attacker)
+    if not direction then return end
 
-    if attacker.GetAimVector then
-        local vec = attacker:GetAimVector()
-        if isvector(vec) then
-            aimVector = vec
-        end
-    end
-
-    if not isvector(aimVector) or aimVector:IsZero() then
-        local force = dmginfo:GetDamageForce()
-        if force:IsZero() then return end
-        aimVector = force:GetNormalized()
-    end
-    local start = damagePos - (aimVector * CFG.TraceBack)
+    local start = damagePos - (direction * CFG.TraceBack)
     local hitPos, _, hit = util.IntersectRayWithOBB(
         start,
-        aimVector * CFG.TraceLength,
+        direction * CFG.TraceLength,
         self.pseudoPos,
         self.pseudoAng,
         expandedMin,
