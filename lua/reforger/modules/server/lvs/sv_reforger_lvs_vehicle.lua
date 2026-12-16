@@ -312,7 +312,7 @@ function LVSVehicle.PressKeys(vehicle, ply, controls)
 end
 
 -- Same formulas as ENT:CalcAIMove of lvs_base_helicopter, keys are too rough for a stable flight.
-local function FlyHelicopter(vehicle, ply, velocity, yaw)
+local function FlyHelicopter(vehicle, ply, velocity, yaw, nosePitch)
     local body = vehicle:GetPhysicsObject()
     if not IsValid(body) then return end
 
@@ -321,7 +321,7 @@ local function FlyHelicopter(vehicle, ply, velocity, yaw)
     local missing = velocity - vehicle:GetVelocity()
     local flat = Angle(0, angles.y, 0)
 
-    local pitch = math.Clamp(missing:Dot(flat:Forward()) * 0.01, -1, 1) * HELI_TILT
+    local pitch = nosePitch or math.Clamp(missing:Dot(flat:Forward()) * 0.01, -1, 1) * HELI_TILT
     local roll = math.Clamp(missing:Dot(flat:Right()) * 0.01, -1, 1) * HELI_TILT
 
     vehicle:SetSteer(Vector(
@@ -364,12 +364,12 @@ end
 
 local FLY = { helicopter = FlyHelicopter, starfighter = FlyShip, repulsorlift = FlyShip }
 
-function LVSVehicle.Fly(vehicle, ply, velocity, yaw)
+function LVSVehicle.Fly(vehicle, ply, velocity, yaw, pitch)
     ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
     if not vehicle:GetEngineActive() then return end
 
     local fly = FLY[vehicle:GetVehicleType()]
-    if fly then fly(vehicle, ply, velocity, yaw) end
+    if fly then fly(vehicle, ply, velocity, yaw, pitch) end
 end
 
 function LVSVehicle.ReleaseKeys(ply)

@@ -53,7 +53,7 @@ local DEFAULTS = {
     CanTurnInPlace = function(vehicle) return false end,
     UseAutomaticGear = function(vehicle) end,
     PressKeys = function(vehicle, ply, controls) end,
-    Fly = function(vehicle, ply, velocity, yaw) end, -- instead of PressKeys for "air": wanted speed in the world and where the nose looks, call it every tick
+    Fly = function(vehicle, ply, velocity, yaw, pitch) end, -- instead of PressKeys for "air": wanted speed in the world and where the nose looks (pitch may be nil, with it a helicopter aims and does not hold the speed), call it every tick
     ReleaseKeys = function(ply) end,
 
     -- Weapons of a seat, the player who uses them must sit there
