@@ -35,6 +35,7 @@ local DEFAULTS = {
     RemoveIgnored = function(vehicle, ent) end,
 
     -- Driving. controls: steer from -1 (left) to 1 (right), throttle, boost, brake, reverse, handbrake
+    GetMovement = function(vehicle) return nil end, -- "ground" or "water", nil when the functions below can not drive it
     CanDrive = function(vehicle, ply) return false end,
     IsEngineOn = function(vehicle) return false end,
     UseAutomaticGear = function(vehicle) end,

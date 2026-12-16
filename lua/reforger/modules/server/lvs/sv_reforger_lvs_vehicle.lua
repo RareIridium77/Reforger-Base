@@ -6,7 +6,9 @@ local KEYS = {
     "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE", "ATTACK", "ZOOM"
 }
 
+local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water" } -- TODO: planes
 local ENGINE_PRESS_TIME, ENGINE_PRESS_INTERVAL = 0.2, 0.8 -- bikes have a kick starter and need several attempts
+local BOAT_STANDS = 80 -- units/s, slower boats are not braked, they would go backwards
 local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
 local USUAL_BULLET_SPEED = 15000
 
@@ -96,10 +98,32 @@ end
 
 -- Driving
 
+function LVSVehicle.GetMovement(vehicle)
+    return MOVEMENTS[vehicle:GetVehicleType()]
+end
+
+-- Same trace as in lvs_base_powerboat, the engine pushes a boat only in water.
+local function IsBoatInWater(vehicle)
+    local engine = vehicle:GetEngine()
+    if not IsValid(engine) then return true end
+
+    return util.TraceLine({
+        start = engine:GetPos(),
+        endpos = engine:LocalToWorld(Vector(0, 0, -vehicle.EngineSplashDistance)),
+        filter = vehicle:GetCrosshairFilterEnts(),
+        mask = MASK_WATER
+    }).Hit
+end
+
 -- Same checks as ENT:IsEngineStartAllowed, but without its sounds.
 function LVSVehicle.CanDrive(vehicle, ply)
     if vehicle.NotExploded or vehicle:IsDestroyed() then return false end
-    if vehicle:WaterLevel() > vehicle.WaterLevelPreventStart then return false end
+
+    -- Waves lift a boat and flood it for a moment, so it is checked only before the start.
+    local isBoat = vehicle:GetVehicleType() == "boat"
+    local isRunningBoat = isBoat and vehicle:GetEngineActive()
+    if isBoat and not isRunningBoat and not IsBoatInWater(vehicle) then return false end
+    if not isRunningBoat and vehicle:WaterLevel() > vehicle.WaterLevelPreventStart then return false end
 
     local engine = vehicle:GetEngine()
     if IsValid(engine) and engine:GetDestroyed() then return false end
@@ -124,20 +148,43 @@ local function IsEngineKeyDown(vehicle)
     return CurTime() % ENGINE_PRESS_INTERVAL < ENGINE_PRESS_TIME
 end
 
--- The same key brakes and drives backwards, LVS turns the reverse gear on below 50 units/s.
-function LVSVehicle.PressKeys(vehicle, ply, controls)
-    local maxSteer = math.max(vehicle:GetMaxSteerAngle(), 1)
-    local steer = vehicle:GetSteer() / maxSteer
-    local wanted = controls.steer or 0
-
-    -- Keys know only left and right, so they are released when the wheels are turned enough.
+-- Keys know only left and right, so they are released when the wheels are turned enough.
+local function PressSteerKeys(ply, steer, wanted)
     ply:lvsSetInput("CAR_STEER_RIGHT", wanted > 0.05 and steer < wanted)
     ply:lvsSetInput("CAR_STEER_LEFT", wanted < -0.05 and steer > wanted)
+end
+
+-- The same key brakes and drives backwards, LVS turns the reverse gear on below 50 units/s.
+local function PressCarKeys(vehicle, ply, controls)
+    local maxSteer = math.max(vehicle:GetMaxSteerAngle(), 1)
+
+    PressSteerKeys(ply, vehicle:GetSteer() / maxSteer, controls.steer or 0)
     ply:lvsSetInput("CAR_THROTTLE", controls.throttle == true)
     ply:lvsSetInput("CAR_THROTTLE_MOD", controls.boost == true)
     ply:lvsSetInput("CAR_BRAKE", controls.brake == true or controls.reverse == true)
     ply:lvsSetInput("CAR_HANDBRAKE", controls.handbrake == true)
     ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
+end
+
+-- Boats have no handbrake, their brake is the reverse and it turns the steering around.
+local function PressBoatKeys(vehicle, ply, controls)
+    local speed = vehicle:GetVelocity():Dot(LVSVehicle.GetForward(vehicle))
+    local isStopping = controls.handbrake and speed > BOAT_STANDS
+    local isBraking = controls.brake or isStopping
+    local wanted = controls.steer or 0
+
+    PressSteerKeys(ply, -vehicle:GetSteer(), isBraking and -wanted or wanted)
+    ply:lvsSetInput("CAR_THROTTLE", controls.throttle == true)
+    ply:lvsSetInput("CAR_THROTTLE_MOD", controls.boost == true)
+    ply:lvsSetInput("CAR_BRAKE", isBraking == true or controls.reverse == true)
+    ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
+end
+
+local PRESS_KEYS = { boat = PressBoatKeys } -- the others are driven like cars
+
+function LVSVehicle.PressKeys(vehicle, ply, controls)
+    local press = PRESS_KEYS[vehicle:GetVehicleType()] or PressCarKeys
+    press(vehicle, ply, controls)
 end
 
 function LVSVehicle.ReleaseKeys(ply)
