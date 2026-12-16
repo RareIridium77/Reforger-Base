@@ -39,6 +39,7 @@ local DEFAULTS = {
     IsLocked = function(vehicle) return false end,
     IsAI = function(vehicle) return false end, -- driven by the AI of the base
     GetForward = function(vehicle) return vehicle:GetForward() end,
+    GetArmor = function(vehicle) return vehicle.reforgerType == "armored" and 2 or 0 end, -- 0 none, 1 against bullets (armored cars, half-tracks), 2 tanks
 
     -- Things that weapons and crosshair of the vehicle go through
     GetIgnored = function(vehicle) return {} end,
@@ -49,15 +50,16 @@ local DEFAULTS = {
     GetMovement = function(vehicle) return nil end, -- "ground", "hover" (over the ground without wheels, walkers too), "water" or "air", nil when the functions below can not drive it
     CanDrive = function(vehicle, ply) return false end,
     IsEngineOn = function(vehicle) return false end,
+    CanTurnInPlace = function(vehicle) return false end,
     UseAutomaticGear = function(vehicle) end,
     PressKeys = function(vehicle, ply, controls) end,
     Fly = function(vehicle, ply, velocity, yaw) end, -- instead of PressKeys for "air": wanted speed in the world and where the nose looks, call it every tick
     ReleaseKeys = function(ply) end,
 
     -- Weapons of a seat, the player who uses them must sit there
-    GetWeapons = function(vehicle, seat) return {} end, -- list of { id, delay between shots }, only guns that have ammo
+    GetWeapons = function(vehicle, seat) return {} end, -- list of { id, delay between shots, power }, only guns that have ammo. power is the armor it can hurt, see GetArmor
     SelectWeapon = function(vehicle, seat, id) end,
-    GetAim = function(vehicle, ply, pos, velocity) return nil end, -- where to look to hit a moving point: world angles, degrees the gun still has to turn, degrees the hull has to turn (plus is left)
+    GetAim = function(vehicle, ply, pos, velocity) return nil end, -- where to look to hit a moving point: world angles, degrees the gun still has to turn, degrees the hull has to turn (plus is left), true when the gun shoots only to one side of the hull
     LookAt = function(vehicle, ply, angles) return angles end, -- turns the view to world angles and keeps it until ReleaseKeys, returns the angles of CUserCmd
     PressFire = function(vehicle, ply, isPressed) end,
 

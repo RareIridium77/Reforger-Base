@@ -28,6 +28,11 @@ local SHIP_VTOL = 150 -- units/s, the missing speed that needs all the power of 
 local BOAT_STANDS = 80 -- units/s, slower boats are not braked, they would go backwards
 local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
 local USUAL_BULLET_SPEED = 15000
+local CANNON_DELAY = 0.5 -- seconds between shots, slower guns are cannons and rockets
+local AUTOCANNONS = { "_ap", "flak" } -- icons of fast guns that go through thin armor
+local TANK_PARTS, TANK_FORCE = 6, 2000 -- armor parts and DSArmorIgnoreForce of tanks, armored cars have less
+local TOP_GUNNER_SECTOR = 35 -- degrees to both sides of the seat
+local MIN_HULL_TURN = 10 -- degrees, smaller ones do not help when the target is too high or too low
 
 -- What LVS reads from the user command and not from its keys: the view, buttons of hovers and walkers.
 local inputs = setmetatable({}, { __mode = "k" }) -- [player] = { seat, view, viewTime, move }
@@ -84,6 +89,21 @@ end
 
 function LVSVehicle.GetKind(vehicle)
     return vehicle:GetVehicleType()
+end
+
+-- DSArmorIgnoreForce is the protection of the whole vehicle, some armored cars have no armor parts at all.
+function LVSVehicle.GetArmor(vehicle)
+    local parts = istable(vehicle._armorParts) and #vehicle._armorParts or 0
+    local force = vehicle.DSArmorIgnoreForce or 0
+
+    if parts >= TANK_PARTS or force >= TANK_FORCE then return 2 end
+
+    return (force > 0 or vehicle.reforgerType == "armored") and 1 or 0
+end
+
+-- Half-tracks are tanks for LVS too, but they turn like cars.
+function LVSVehicle.CanTurnInPlace(vehicle)
+    return vehicle.PivotSteerEnable == true
 end
 
 function LVSVehicle.IsDestroyed(vehicle)
@@ -369,15 +389,23 @@ local function GetWeaponHandler(vehicle, seat)
 end
 
 -- Switches like "turret off", doors and lights are weapons too, they have no own Attack.
-local function IsGun(weapon)
-    if weapon.UseableByAI == false or weapon.Attack == LVS.WEAPONS.DEFAULT.Attack then return false end
-
+local function HasIcon(weapon, names)
     local icon = type(weapon.Icon) == "IMaterial" and weapon.Icon:GetName() or ""
-    for _, name in ipairs(NOT_GUNS) do
-        if string.find(icon, name, 1, true) then return false end
+
+    for _, name in ipairs(names) do
+        if string.find(icon, name, 1, true) then return true end
     end
 
-    return true
+    return false
+end
+
+local function IsGun(weapon)
+    return weapon.UseableByAI ~= false and weapon.Attack ~= LVS.WEAPONS.DEFAULT.Attack and not HasIcon(weapon, NOT_GUNS)
+end
+
+local function GetPower(weapon)
+    if weapon.Delay >= CANNON_DELAY then return 2 end
+    return HasIcon(weapon, AUTOCANNONS) and 1 or 0
 end
 
 function LVSVehicle.GetWeapons(vehicle, seat)
@@ -386,7 +414,7 @@ function LVSVehicle.GetWeapons(vehicle, seat)
 
     for id, weapon in ipairs(handler and vehicle.WEAPONS[index] or {}) do
         local hasAmmo = weapon.Ammo <= 0 or (weapon._CurAmmo or weapon.Ammo) > 0
-        if hasAmmo and IsGun(weapon) then table.insert(guns, { id = id, delay = weapon.Delay }) end
+        if hasAmmo and IsGun(weapon) then table.insert(guns, { id = id, delay = weapon.Delay, power = GetPower(weapon) }) end
     end
 
     return guns
@@ -436,12 +464,32 @@ local function GetGunError(vehicle, index, angles, hitPos)
     return math.max(math.abs(pitch), math.abs(yaw))
 end
 
+-- Machine guns of passengers on jeeps, half-tracks and in hulls of tanks shoot only to one side, LVS has no common place for it.
+-- Returns degrees to the middle of the sector, 0 inside of it.
+local function GetGunnerTurn(vehicle, seat, index, angles)
+    local yaw
+
+    if index == 3 and vehicle.TopGunnerInRange then
+        if vehicle.GetTurretYaw then return 0, false end -- turns with the turret
+
+        yaw = math.AngleDifference(angles.y, seat:GetAngles().y + 90) -- seats of LVS look to their left
+        if math.abs(yaw) <= TOP_GUNNER_SECTOR then yaw = 0 end
+    elseif vehicle.GunnerInRange then
+        yaw = vehicle:GunnerInRange(angles:Forward()) and 0 or math.NormalizeAngle(vehicle:WorldToLocalAngles(angles).y)
+    else
+        return 0, false
+    end
+
+    return math.abs(yaw) >= MIN_HULL_TURN and yaw or 0, true
+end
+
 -- Tank destroyers turn the gun only a bit, the rest is done by the hull.
-local function GetHullTurn(vehicle, index, angles)
-    if not HasTurret(vehicle, index) or not vehicle.TurretYawMin or not vehicle.TurretYawMax then return 0 end
+local function GetHullTurn(vehicle, seat, index, angles)
+    if index ~= 1 and not HasTurret(vehicle, index) then return GetGunnerTurn(vehicle, seat, index, angles) end
+    if not HasTurret(vehicle, index) or not vehicle.TurretYawMin or not vehicle.TurretYawMax then return 0, false end
 
     local yaw = math.NormalizeAngle(vehicle:WorldToLocalAngles(angles).y)
-    return yaw - math.Clamp(yaw, vehicle.TurretYawMin, vehicle.TurretYawMax)
+    return yaw - math.Clamp(yaw, vehicle.TurretYawMin, vehicle.TurretYawMax), true
 end
 
 function LVSVehicle.GetAim(vehicle, ply, pos, velocity)
@@ -458,7 +506,7 @@ function LVSVehicle.GetAim(vehicle, ply, pos, velocity)
     local higher = hasSight and target - physenv.GetGravity() * time ^ 2 or target
     local angles = ((vehicle.TurretBallisticsPredicted and target or higher) - eyePos):Angle()
 
-    return angles, GetGunError(vehicle, index, angles, higher), GetHullTurn(vehicle, index, angles)
+    return angles, GetGunError(vehicle, index, angles, higher), GetHullTurn(vehicle, seat, index, angles)
 end
 
 -- Eye angles are set relative to the seat. But with mouse aim and in some vehicles LVS takes them as world angles.
