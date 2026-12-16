@@ -18,6 +18,7 @@ local DEFAULTS = {
     GetDriverSeat = function(vehicle) return NULL end,
     GetPassengerSeats = function(vehicle) return {} end,
     IsDoorOpen = function(vehicle, seat) return false end,
+    CanEnter = function(vehicle, ply) return true end, -- locks and teams only, not free seats
 
     -- State
     IsReady = function(vehicle) return true end, -- false while the base still builds the vehicle
@@ -43,6 +44,7 @@ local DEFAULTS = {
     -- Teams, nil when the base has none
     GetPlayerTeam = function(ply) return nil end,
     SetPlayerTeam = function(ply, number) end,
+    GetVehicleTeam = function(vehicle) return nil end,
     SetVehicleTeam = function(vehicle, number) end,
 }
 

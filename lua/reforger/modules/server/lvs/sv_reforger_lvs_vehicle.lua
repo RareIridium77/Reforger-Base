@@ -36,6 +36,15 @@ function LVSVehicle.IsDoorOpen(vehicle, seat)
     return false
 end
 
+-- Same check as ENT:IsUseAllowed, but without its sound. LVS.TeamPassenger is the convar lvs_teampassenger.
+function LVSVehicle.CanEnter(vehicle, ply)
+    if vehicle:GetlvsLockedStatus() then return false end
+    if not LVS.TeamPassenger then return true end
+
+    local vehicleTeam, playerTeam = vehicle:GetAITEAM(), ply:lvsGetAITeam()
+    return vehicleTeam == playerTeam or vehicleTeam == 0 or playerTeam == 0
+end
+
 -- State
 
 function LVSVehicle.IsReady(vehicle)
@@ -142,6 +151,10 @@ end
 
 function LVSVehicle.SetPlayerTeam(ply, number)
     if ply.lvsSetAITeam then ply:lvsSetAITeam(number) end
+end
+
+function LVSVehicle.GetVehicleTeam(vehicle)
+    return vehicle:GetAITEAM()
 end
 
 -- AI of LVS looks at the team of the vehicle, not at the team of the driver.
