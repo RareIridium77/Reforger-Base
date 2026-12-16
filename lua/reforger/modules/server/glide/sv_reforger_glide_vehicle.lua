@@ -33,6 +33,7 @@ local MISSILE_SPEED = 3000 -- units/s, they start slow and reach 4000
 local MISSILES = { missile_launcher = true, homing_launcher = true, barrage_missiles = true } -- classes of weapons
 local CANNON_DELAY = 0.5 -- seconds between shots, slower guns are cannons
 local TURRET_ID = "turret" -- weapons of the driver have numbers
+local SCAN_INTERVAL = 2 -- seconds
 local FAR = 10000 -- units, the farthest aim point Glide sends
 
 local inputs = setmetatable({}, { __mode = "k" }) -- [player] = { seat, vehicle, view, distance, isFiring }
@@ -59,8 +60,16 @@ end
 
 -- Seats
 
+local nextScan = 0
+
 function GlideVehicle.GetVehicles()
     local list = {}
+
+    -- The hook misses vehicles when the entity had no fields yet.
+    if CurTime() >= nextScan then
+        nextScan = CurTime() + SCAN_INTERVAL
+        for _, ent in ipairs(ents.GetAll()) do AddVehicle(ent) end
+    end
 
     for vehicle in pairs(vehicles) do
         if IsValid(vehicle) then table.insert(list, vehicle) end

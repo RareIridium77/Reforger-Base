@@ -24,6 +24,7 @@ local CANNON_DELAY, GUN_DELAY = 4, 0.1 -- seconds between shots, every vehicle h
 local PRIMARY, SECONDARY = 1, 2 -- weapons, the second one is the machine gun beside the cannon
 local FIXED_SECTOR = 25 -- degrees, guns without a crosshair shoot only forward
 local YAW_PARAMETERS = { "turret_yaw", "cannon_aim_yaw", "vehicle_weapon_yaw" } -- of the driver
+local TRACK_PARAMETERS = { "spin_wheels_left", "suspension_left_1" } -- models of tanks and half-tracks
 local GUNNER_YAW_PARAMETERS = { "machinegun_yaw" } -- others stand on the turret and turn with it
 
 local inputs = setmetatable({}, { __mode = "k" }) -- [player] = { seat, vehicle, view, isFiring, weapon, isAutomatic, transmission }
@@ -69,11 +70,21 @@ function SimfphysVehicle.GetKind(vehicle)
     return SimfphysVehicle.GetArmor(vehicle) == 2 and "tank" or "car"
 end
 
-function SimfphysVehicle.GetArmor(vehicle)
-    if not vehicle.IsArmored then return 0 end
+local function HasParameter(vehicle, names)
+    for _, name in ipairs(names) do
+        local id = vehicle:LookupPoseParameter(name)
+        if id and id >= 0 then return true end
+    end
 
+    return false
+end
+
+-- Simfphys itself does not know what armor is, authors of vehicles often forget IsArmored.
+function SimfphysVehicle.GetArmor(vehicle)
     local seat = vehicle:GetDriverSeat()
-    return IsValid(seat) and CANNONS[seat:GetNWInt("CrosshairType", 0)] and 2 or 1
+    if IsValid(seat) and CANNONS[seat:GetNWInt("CrosshairType", 0)] then return 2 end
+
+    return (vehicle.IsArmored or HasParameter(vehicle, TRACK_PARAMETERS)) and 1 or 0
 end
 
 function SimfphysVehicle.IsDestroyed(vehicle)
@@ -284,7 +295,7 @@ function SimfphysVehicle.GetAim(vehicle, ply, pos, velocity)
     local direction = (pos + velocity * time - start):GetNormalized()
     local angles = direction:Angle()
 
-    if isFixed then
+    if isFixed and not HasParameter(vehicle, YAW_PARAMETERS) then
         local hullTurn, isLimited = GetHullTurn(vehicle, angles, FIXED_SECTOR)
         return angles, math.abs(hullTurn), hullTurn, isLimited
     end
@@ -313,7 +324,7 @@ function SimfphysVehicle.PressFire(vehicle, ply, isPressed)
     input.isReloading = vehicle:GetNWInt("CurWPNAmmo", -1) == 0 and seat == vehicle:GetDriverSeat()
 
     -- Turrets of tanks do not move until the driver turns this off with the walk key.
-    if CANNONS[seat:GetNWInt("CrosshairType", 0)] and vehicle:GetNWBool("TurretSafeMode", true) then
+    if seat == vehicle:GetDriverSeat() and vehicle:GetNWBool("TurretSafeMode", true) then
         vehicle:SetNWBool("TurretSafeMode", false)
     end
 end
