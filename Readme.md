@@ -1,7 +1,7 @@
 # Reforger Base  
 
 Author: [RareIridium77](https://github.com/RareIridium77)  
-Version: `0.5.0 (beta)`
+Version: see `Reforger.Version` in [reforger_init.lua](lua/autorun/reforger_init.lua)
 
 Reforger Base is a shared system for Garry's Mod addons under the [Reforger] tag.  
 Its main purpose is to provide a unified damage and logic framework for different vehicle systems, such as:
@@ -15,6 +15,18 @@ Its main purpose is to provide a unified damage and logic framework for differen
 ## Documentation
 Documentation is provided directly in the source code and in the project folders.  
 Each core system, module, and entity includes inline documentation for developers.
+
+- [Initialization](lua/autorun/Readme.md)
+- [Core](lua/reforger/core/Readme.md): convars, logging, networking, loader
+- [Modules](lua/reforger/modules/Readme.md): damage, vehicles, engines, rotors
+- [Entities](lua/entities/Readme.md): hitboxes of players and engines
+
+---
+
+## Addons
+- [Reforger-Damage-Reworked](https://github.com/RareIridium77/Reforger-Damage-Reworked): vehicle damage
+- [Reforger-Stupid-Bots](https://github.com/RareIridium77/Reforger-Stupid-Bots): bots for testing
+- [Reforger-Enhanced-Effects](https://github.com/RareIridium77/Reforger-Enhanced-Effects): sounds and effects, WIP
 
 ---
 

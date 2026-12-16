@@ -1,10 +1,10 @@
-# Reforger Framework Initializationn
+# Reforger Framework Initialization
 
 `reforger_init.lua` - main initialization file of framework **Reforger**.  
 
 Reforger Base is a shared system for my Garry's Mod addons under the [Reforger] tag.  
 Its main purpose is to provide a unified damage and logic framework for different vehicle systems, such as:  
-Supports **LVS**, **Simfphys** и **Gmod Glide**.  
+Supports **LVS**, **Simfphys** and **Gmod Glide**.  
 
 ---
 
@@ -16,8 +16,8 @@ Supports **LVS**, **Simfphys** и **Gmod Glide**.
 ---
 
 ## Versioning
-- `Reforger.Version` → Current version (e.g. `"0.3"`)  
-- `Reforger.VersionType` → Release type (e.g. `"stable"`)  
+- `Reforger.Version` → Current version (e.g. `"0.6.0"`), addons check it or the functions they need  
+- `Reforger.VersionType` → Release type (e.g. `"beta"`)  
 
 ---
 
@@ -38,7 +38,7 @@ Supports **LVS**, **Simfphys** и **Gmod Glide**.
   - Initializes valid entities under Reforger  
 
 - **`GlobalThink()`**
-  - Runs every ~1ms  
+  - Runs every `reforger_think_interval` seconds (0.05 by default, 0 = every tick)  
   - Dispatches `Reforger.GlobalThink` for internal logic  
 
 ---

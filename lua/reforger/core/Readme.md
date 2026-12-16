@@ -32,6 +32,10 @@ Unified API for creating and accessing server/client convars.
   - `Convar(name)` → Returns reference if exists  
   - `SafeCvar(name, mode, fallback)` → Retrieves value safely (`int`, `float`, `bool`, `string`)  
   - `SafeInt(name, fallback)` / `SafeFloat(name, fallback)` → Numeric shorthand  
+  - `ConvarTable(prefix, defs)` → Table with fields read live from convars, for all tunable numbers of a file  
+
+- **Commands**
+  - `dev.reforger.framework.config` → Prints every value that differs from its default  
 
 - **Safety**
   - Prevents duplicates  
