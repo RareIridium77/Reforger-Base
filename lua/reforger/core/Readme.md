@@ -142,4 +142,36 @@ Unified vehicle detection and handling.
 
 - **Notes**
   - Internal `_ResolveVehicleType(ent)` handles type resolution  
-  - All functions validate entities first  
+  - All functions validate entities first
+
+---
+
+## Menu
+In-game settings of every Reforger addon: spawn menu (Q), tab **Reforger**.
+
+- **Who**
+  - Admins see the values  
+  - Only superadmins can change them  
+
+- **Pages**
+  - `Reforger.Menu.AddPage(id, { title, order, prefixes, build })` → One page per addon  
+  - Page files live in `lua/reforger/modules/client/<addon>/`, core is loaded before them  
+  - `prefixes` match whole parts of the name: `"crew"` is `reforger.crew` and `reforger.crew.*`, not `reforger.crewman`  
+  - `build(panel, menu)` → Own controls above the list. `menu` has `Button`, `Convar`, `Section`, `Get`, `Refresh`  
+  - Other convars of the prefixes are listed by themselves, in folding groups  
+
+- **Widgets**
+  - Checkbox when the limits are 0 and 1 and the help text has `1/0`  
+  - Slider when there are both limits, a field otherwise  
+  - A mark `*` shows a changed value, every value has a reset button  
+  - A change is sent 0.3 s after the last one  
+
+- **Networking**
+  - Server convars are not replicated, so the server sends them (`Reforger.Menu.*` messages, compressed, in parts)  
+  - Only names from `Reforger.CreatedConvars` can be read or changed  
+  - Numbers must be finite and are clamped to the limits, texts are shortened  
+  - Asking and changing is limited by time  
+
+- **Notes**
+  - Pages are sorted by title in the menu  
+  - An addon on an old Base checks `if not Reforger.Menu then return end`  

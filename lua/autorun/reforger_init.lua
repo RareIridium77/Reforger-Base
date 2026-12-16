@@ -25,7 +25,7 @@
     * Manages network setup, global hooks, and reload logic
 
     Versioning:
-    * Reforger.Version     → Current version number ("0.7.0")
+    * Reforger.Version     → Current version number ("0.8.0")
     * Reforger.VersionType → Release type ("beta")
 
     Networking:
@@ -61,7 +61,7 @@ AddCSLuaFile("reforger/core/shared/reforger_loader.lua")
 
 Reforger = Reforger or {}
 
-Reforger.Version = "0.7.0"
+Reforger.Version = "0.8.0"
 Reforger.VersionType = "beta"
 Reforger.CreatedConvars = Reforger.CreatedConvars or {}
 
