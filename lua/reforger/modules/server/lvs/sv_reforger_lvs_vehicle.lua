@@ -6,10 +6,11 @@ local KEYS = {
     "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE", "ATTACK", "ZOOM"
 }
 
-local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water", fakehover = "hover", walker = "hover" } -- TODO: planes
+local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water", fakehover = "hover", walker = "hover", helicopter = "air" } -- TODO: planes
 local ENGINE_PRESS_TIME, ENGINE_PRESS_INTERVAL = 0.2, 0.8 -- bikes have a kick starter and need several attempts
 local HOVER_TURN = 30 -- degrees from the front for a full steer, LVS turns hovers to the view
 local WALKER_SPEED, WALKER_FAST, WALKER_STEER, WALKER_RATE = 100, 150, 0.2, 3.5 -- same as in lvs_walker_atte and lvs_walker_hsd
+local HELI_TILT = 30 -- degrees, the most a helicopter leans to speed up or to brake
 local BOAT_STANDS = 80 -- units/s, slower boats are not braked, they would go backwards
 local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
 local USUAL_BULLET_SPEED = 15000
@@ -141,6 +142,8 @@ function LVSVehicle.CanDrive(vehicle, ply)
     if vehicle.GetIsRagdoll and vehicle:GetIsRagdoll() or vehicle.GetDisabled and vehicle:GetDisabled() then return false end
 
     -- Only vehicles with wheels and boats have them.
+    if vehicle._EngineDestroyed then return false end -- helicopters
+
     local engine = vehicle.GetEngine and vehicle:GetEngine()
     if IsValid(engine) and engine:GetDestroyed() then return false end
 
@@ -268,8 +271,38 @@ end)
 local PRESS_KEYS = { boat = PressBoatKeys, fakehover = PressHoverKeys, walker = PressWalkerKeys } -- the others are driven like cars
 
 function LVSVehicle.PressKeys(vehicle, ply, controls)
+    if MOVEMENTS[vehicle:GetVehicleType()] == "air" then return end
+
     local press = PRESS_KEYS[vehicle:GetVehicleType()] or PressCarKeys
     press(vehicle, ply, controls)
+end
+
+-- Same formulas as ENT:CalcAIMove of lvs_base_helicopter, keys are too rough for a stable flight.
+local function FlyHelicopter(vehicle, velocity, yaw)
+    local body = vehicle:GetPhysicsObject()
+    if not IsValid(body) then return end
+
+    local angles = vehicle:GetAngles()
+    local turning = body:GetAngleVelocity()
+    local missing = velocity - vehicle:GetVelocity()
+    local flat = Angle(0, angles.y, 0)
+
+    local pitch = math.Clamp(missing:Dot(flat:Forward()) * 0.01, -1, 1) * HELI_TILT
+    local roll = math.Clamp(missing:Dot(flat:Right()) * 0.01, -1, 1) * HELI_TILT
+
+    vehicle:SetSteer(Vector(
+        math.Clamp(roll - angles.r - turning.x, -1, 1),
+        math.Clamp(pitch - angles.p - turning.y, -1, 1),
+        math.Clamp(math.AngleDifference(yaw, angles.y) / 10, -1, 1)
+    ))
+    vehicle:SetThrust(math.Clamp(missing.z / 50, -1, 1))
+end
+
+function LVSVehicle.Fly(vehicle, ply, velocity, yaw)
+    ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
+    if not vehicle:GetEngineActive() then return end
+
+    FlyHelicopter(vehicle, velocity, yaw)
 end
 
 function LVSVehicle.ReleaseKeys(ply)
@@ -339,6 +372,9 @@ end
 
 -- Degrees between the barrel and the direction it needs. Other guns shoot where the player looks, so they are always ready.
 local function GetGunError(vehicle, index, angles, hitPos)
+    -- Pilots aim with the nose.
+    if index == 1 and MOVEMENTS[vehicle:GetVehicleType()] == "air" then return GetAngleBetween(vehicle:GetAimVector(), angles:Forward()) end
+
     if HasSight(vehicle, index) then
         local muzzle = vehicle:GetAttachment(vehicle:LookupAttachment(vehicle.TurretBallisticsMuzzleAttachment))
         return muzzle and GetAngleBetween(muzzle.Ang:Forward(), (hitPos - muzzle.Pos):GetNormalized()) or 0

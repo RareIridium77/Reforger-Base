@@ -35,11 +35,12 @@ local DEFAULTS = {
     RemoveIgnored = function(vehicle, ent) end,
 
     -- Driving. controls: steer from -1 (left) to 1 (right), throttle, boost, brake, reverse, handbrake
-    GetMovement = function(vehicle) return nil end, -- "ground", "hover" (over the ground without wheels, walkers too) or "water", nil when the functions below can not drive it
+    GetMovement = function(vehicle) return nil end, -- "ground", "hover" (over the ground without wheels, walkers too), "water" or "air", nil when the functions below can not drive it
     CanDrive = function(vehicle, ply) return false end,
     IsEngineOn = function(vehicle) return false end,
     UseAutomaticGear = function(vehicle) end,
     PressKeys = function(vehicle, ply, controls) end,
+    Fly = function(vehicle, ply, velocity, yaw) end, -- instead of PressKeys for "air": wanted speed in the world and where the nose looks, call it every tick
     ReleaseKeys = function(ply) end,
 
     -- Weapons of a seat, the player who uses them must sit there
