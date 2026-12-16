@@ -6,11 +6,23 @@ local KEYS = {
     "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE", "ATTACK", "ZOOM"
 }
 
-local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water" } -- TODO: planes
+local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water", fakehover = "hover", walker = "hover" } -- TODO: planes
 local ENGINE_PRESS_TIME, ENGINE_PRESS_INTERVAL = 0.2, 0.8 -- bikes have a kick starter and need several attempts
+local HOVER_TURN = 30 -- degrees from the front for a full steer, LVS turns hovers to the view
+local WALKER_SPEED, WALKER_FAST, WALKER_STEER, WALKER_RATE = 100, 150, 0.2, 3.5 -- same as in lvs_walker_atte and lvs_walker_hsd
 local BOAT_STANDS = 80 -- units/s, slower boats are not braked, they would go backwards
 local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
 local USUAL_BULLET_SPEED = 15000
+
+-- What LVS reads from the user command and not from its keys: the view, buttons of hovers and walkers.
+local inputs = setmetatable({}, { __mode = "k" }) -- [player] = { seat, view, viewTime, move }
+
+local function GetInput(ply)
+    local seat = ply:GetVehicle()
+    if not inputs[ply] or inputs[ply].seat ~= seat then inputs[ply] = { seat = seat } end
+
+    return inputs[ply]
+end
 
 -- Seats
 
@@ -125,10 +137,14 @@ function LVSVehicle.CanDrive(vehicle, ply)
     if isBoat and not isRunningBoat and not IsBoatInWater(vehicle) then return false end
     if not isRunningBoat and vehicle:WaterLevel() > vehicle.WaterLevelPreventStart then return false end
 
-    local engine = vehicle:GetEngine()
+    -- Fallen walkers and hovers carried by a dropship.
+    if vehicle.GetIsRagdoll and vehicle:GetIsRagdoll() or vehicle.GetDisabled and vehicle:GetDisabled() then return false end
+
+    -- Only vehicles with wheels and boats have them.
+    local engine = vehicle.GetEngine and vehicle:GetEngine()
     if IsValid(engine) and engine:GetDestroyed() then return false end
 
-    local tank = vehicle:GetFuelTank()
+    local tank = vehicle.GetFuelTank and vehicle:GetFuelTank()
     if IsValid(tank) and tank:GetFuel() <= 0 then return false end
 
     return hook.Run("LVS.CanPlayerDrive", ply, vehicle) ~= false
@@ -139,7 +155,7 @@ function LVSVehicle.IsEngineOn(vehicle)
 end
 
 function LVSVehicle.UseAutomaticGear(vehicle)
-    if vehicle:IsManualTransmission() then vehicle:DisableManualTransmission() end
+    if vehicle.IsManualTransmission and vehicle:IsManualTransmission() then vehicle:DisableManualTransmission() end
 end
 
 -- LVS toggles the engine when the key goes down, so it is pressed again and again until the engine works.
@@ -180,7 +196,76 @@ local function PressBoatKeys(vehicle, ply, controls)
     ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
 end
 
-local PRESS_KEYS = { boat = PressBoatKeys } -- the others are driven like cars
+local function SetView(ply, view)
+    local input = GetInput(ply)
+    input.view, input.viewTime = view, CurTime()
+    ply:SetEyeAngles(view)
+end
+
+local function GetMoveSide(controls)
+    if controls.handbrake or controls.brake then return 0 end
+    return controls.throttle and 1 or controls.reverse and -1 or 0
+end
+
+-- A standing hover turns to the enemy together with the gun, see LookAt.
+local function PressHoverKeys(vehicle, ply, controls)
+    local input = GetInput(ply)
+
+    if not controls.handbrake or input.viewTime ~= CurTime() then
+        SetView(ply, Angle(0, vehicle:GetAngles().y - (controls.steer or 0) * HOVER_TURN, 0))
+    end
+
+    input.move = { side = GetMoveSide(controls), isFast = controls.boost == true }
+    ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
+end
+
+-- Walkers turn only while they walk, their engine works by itself.
+local function PressWalkerKeys(vehicle, ply, controls)
+    GetInput(ply).move = { side = GetMoveSide(controls), isFast = controls.boost == true, steer = controls.steer or 0 }
+end
+
+local function MoveHover(vehicle, input)
+    vehicle:SetMove(input.move.side, 0, input.move.isFast)
+    vehicle:SetSteerTo(input.view.y)
+end
+
+local function MoveWalker(vehicle, input)
+    local move = input.move
+    local rate = FrameTime() * WALKER_RATE
+    local speed = move.side * (move.isFast and WALKER_FAST or WALKER_SPEED)
+
+    input.speed = Lerp(rate, input.speed or 0, speed)
+    input.steer = Lerp(rate, input.steer or 0, -move.steer * WALKER_STEER * math.abs(input.speed))
+    vehicle:SetTargetSpeed(input.speed)
+    vehicle:SetTargetSteer(input.steer)
+end
+
+-- The LVS hook may be called before or after this one. Before: LVS gets the values at once. After: LVS reads the same from buttons.
+hook.Add("StartCommand", "Reforger.LVS.Input", function(ply, cmd)
+    local input = inputs[ply]
+    if not input then return end
+
+    if ply:GetVehicle() ~= input.seat or not IsValid(input.seat) then
+        inputs[ply] = nil
+        return
+    end
+
+    if input.view then cmd:SetViewAngles(input.view) end
+    if not input.move then return end
+
+    local side, steer = input.move.side, input.move.steer or 0
+    local buttons = side > 0 and IN_FORWARD or side < 0 and IN_BACK or 0
+    if input.move.isFast then buttons = bit.bor(buttons, IN_SPEED) end
+    if steer < -0.5 then buttons = bit.bor(buttons, IN_MOVELEFT) elseif steer > 0.5 then buttons = bit.bor(buttons, IN_MOVERIGHT) end
+    cmd:SetButtons(buttons)
+
+    local vehicle = input.seat:GetParent()
+    if not IsValid(vehicle) then return end
+
+    if vehicle.SetTargetSpeed then MoveWalker(vehicle, input) else MoveHover(vehicle, input) end
+end)
+
+local PRESS_KEYS = { boat = PressBoatKeys, fakehover = PressHoverKeys, walker = PressWalkerKeys } -- the others are driven like cars
 
 function LVSVehicle.PressKeys(vehicle, ply, controls)
     local press = PRESS_KEYS[vehicle:GetVehicleType()] or PressCarKeys
@@ -188,6 +273,7 @@ function LVSVehicle.PressKeys(vehicle, ply, controls)
 end
 
 function LVSVehicle.ReleaseKeys(ply)
+    inputs[ply] = nil
     if not ply.lvsSetInput then return end
     for _, key in ipairs(KEYS) do ply:lvsSetInput(key, false) end
 end
@@ -306,7 +392,7 @@ function LVSVehicle.LookAt(vehicle, ply, angles)
     local view = IsWorldView(vehicle, ply, seat) and angles or seat:WorldToLocalAngles(angles)
 
     view = Angle(view.p, view.y, 0)
-    ply:SetEyeAngles(view)
+    SetView(ply, view)
 
     return view
 end

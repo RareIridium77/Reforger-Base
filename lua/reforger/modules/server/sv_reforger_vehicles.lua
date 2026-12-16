@@ -35,7 +35,7 @@ local DEFAULTS = {
     RemoveIgnored = function(vehicle, ent) end,
 
     -- Driving. controls: steer from -1 (left) to 1 (right), throttle, boost, brake, reverse, handbrake
-    GetMovement = function(vehicle) return nil end, -- "ground" or "water", nil when the functions below can not drive it
+    GetMovement = function(vehicle) return nil end, -- "ground", "hover" (over the ground without wheels, walkers too) or "water", nil when the functions below can not drive it
     CanDrive = function(vehicle, ply) return false end,
     IsEngineOn = function(vehicle) return false end,
     UseAutomaticGear = function(vehicle) end,
@@ -46,7 +46,7 @@ local DEFAULTS = {
     GetWeapons = function(vehicle, seat) return {} end, -- list of { id, delay between shots }, only guns that have ammo
     SelectWeapon = function(vehicle, seat, id) end,
     GetAim = function(vehicle, ply, pos, velocity) return nil end, -- where to look to hit a moving point: world angles, degrees the gun still has to turn, degrees the hull has to turn (plus is left)
-    LookAt = function(vehicle, ply, angles) return angles end, -- turns the view to world angles, returns angles for CUserCmd:SetViewAngles
+    LookAt = function(vehicle, ply, angles) return angles end, -- turns the view to world angles and keeps it until ReleaseKeys, returns the angles of CUserCmd
     PressFire = function(vehicle, ply, isPressed) end,
 
     -- Teams, nil when the base has none
