@@ -59,6 +59,7 @@ local COLLISION_BOUNDS = {
 }
 
 local COLLISION_GROUP  = COLLISION_GROUP_WEAPON -- solid to bullets
+local THINK_INTERVAL   = 0.15                  -- shorter than the debug boxes live
 local DEBUG_DURATION   = 2                     -- debugoverlay duration
 local DEBUG_COLOR_HIT  = Color(255, 50, 50, 248)
 local DEBUG_COLOR_BOX  = Color(255, 50, 50, 49)
@@ -116,10 +117,12 @@ function ENT:Think()
         return
     end
 
-    debugoverlay.Box(self:GetPos(), self.min, self.max, 0.2, Color(255, 255, 255, 28))
-    debugoverlay.BoxAngles(self:GetPos(), self.min, self.max, self:GetAngles(), 0.2, DEBUG_COLOR_BOX)
+    if Reforger.IsDeveloper() then
+        debugoverlay.Box(self:GetPos(), self.min, self.max, 0.2, Color(255, 255, 255, 28))
+        debugoverlay.BoxAngles(self:GetPos(), self.min, self.max, self:GetAngles(), 0.2, DEBUG_COLOR_BOX)
+    end
 
-    self:NextThink(CurTime())
+    self:NextThink(CurTime() + THINK_INTERVAL)
     return true
 end
 

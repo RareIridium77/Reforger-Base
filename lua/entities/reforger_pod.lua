@@ -35,9 +35,11 @@
     * SetVehicle(veh)
         - Parents entity to given vehicle
     * Think()
+        - Updates collision bounds, the entity moves with the seat by itself between updates
+    * UpdateSeat()
         - Updates pseudo collision bounds based on player animation
         - Adjusts head hitbox using bone positions
-        - Updates collision bounds dynamically every ~25ms
+        - Runs in Think and before every hit, so a fast vehicle does not leave its hitbox behind
         - Debug overlays for developer mode
     * OnTakeDamage(dmginfo)
         - Filters invalid/ignored damage types
@@ -102,6 +104,8 @@ local seqAdjustments = {
     cwalk_revolver    = { maxZ = 2.75, minZ = 0.23 },
 }
 
+local EXTENT_TOLERANCE = 0.25 -- squared units, smaller changes of the box are not worth an update
+
 local CFG = Reforger.Config.Pod -- live convars, see reforger_config.lua
 
 function ENT:InitReforgerEntity()
@@ -133,22 +137,23 @@ function ENT:SetVehicle(veh)
     self:SetMoveParent(veh)
 end
 
-function ENT:Think()
-    if CLIENT or not IsValid(self.Vehicle) or not IsValid(self.Player) or not self.Player:InVehicle() then
-        self:Remove()
-        return
+function ENT:UpdateSeat()
+    local seqID = self.Player:GetSequence()
+    local isNewSeq = self.lastSeqID ~= seqID
+
+    if isNewSeq then
+        self.lastSeqID = seqID
+        self.seqName = self.Player:GetSequenceName(seqID)
     end
 
-    local seqID = self.Player:GetSequence()
-    local seqName = self.Player:GetSequenceName(seqID)
-    local adjust = self.seqAdjustments[seqName]
+    local adjust = self.seqAdjustments[self.seqName]
     local vehPos, vehAng = self.Vehicle:GetPos(), self.Vehicle:GetAngles()
     local offset = self.Vehicle:GetForward() * (adjust and adjust.offset or 0)
 
     self.pseudoPos, self.pseudoAng = vehPos + offset, vehAng
     self.headZone = self.pseudoMax.z * CFG.HeadZone
 
-    local extraZ = 0
+    self.extraZ = 0
 
     if not self.headBoneID then
         local bone = self.Player:LookupBone("ValveBiped.Bip01_Head1")
@@ -164,13 +169,12 @@ function ENT:Think()
         if relativeHeadZ and relativeHeadZ > self.pseudoMax.z then
             self.pseudoMax.z = relativeHeadZ * CFG.HeadBoneScale
             self.headZone = self.pseudoMax.z * CFG.HeadZone
-            extraZ = (self.pseudoMax.z - self.pseudoMin.z) * CFG.HeadMargin --margin for extent
+            self.extraZ = (self.pseudoMax.z - self.pseudoMin.z) * CFG.HeadMargin --margin for extent
             Reforger.DevLog(("[FakeCollision] Adjusted pseudoMax.z to head bone height: %.2f"):format(self.pseudoMax.z))
         end
     end
 
-    if self.lastSeqID ~= seqID then
-        self.lastSeqID = seqID
+    if isNewSeq then
         local vmins, vmaxs = self.Vehicle:OBBMins(), self.Vehicle:OBBMaxs()
         local newMin = Vector(vmins.x * 0.5, vmins.y * 0.5, vmins.z)
         local newMax = Vector(vmaxs.x * 0.5, vmaxs.y * 0.5, vmaxs.z)
@@ -184,8 +188,17 @@ function ENT:Think()
 
         self.pseudoMin, self.pseudoMax = newMin * CFG.BoundsScale, newMax * CFG.BoundsScale
         self.headZone = self.pseudoMax.z * CFG.HeadZone
-        Reforger.DevLog(('[FakeCollision] Updated pseudo-bounds for %s (%d)'):format(seqName, seqID))
+        Reforger.DevLog(('[FakeCollision] Updated pseudo-bounds for %s (%d)'):format(self.seqName, seqID))
     end
+end
+
+function ENT:Think()
+    if CLIENT or not IsValid(self.Vehicle) or not IsValid(self.Player) or not self.Player:InVehicle() then
+        self:Remove()
+        return
+    end
+
+    self:UpdateSeat()
 
     local eyeDir = (self.Player:EyePos() - self.pseudoPos):GetNormalized()
     local eyePos = self.pseudoPos + eyeDir * CFG.EyeOffset
@@ -200,17 +213,18 @@ function ENT:Think()
     
     if podPos:DistToSqr(center) > 1 then self:SetPos(center) end
     
-    extent:Add(Vector(CFG.ExtentXY, CFG.ExtentXY, CFG.ExtentZ + extraZ))
+    extent:Add(Vector(CFG.ExtentXY, CFG.ExtentXY, CFG.ExtentZ + self.extraZ))
 
-    if not self.lastExtent or self.lastExtent ~= extent then
+    if not self.lastExtent or self.lastExtent:DistToSqr(extent) > EXTENT_TOLERANCE then
         self.lastExtent = extent
         self:SetCollisionBounds(-extent, extent)
     end
 
     if Reforger.IsDeveloper() then
-        debugoverlay.BoxAngles(self.pseudoPos, self.pseudoMin, self.pseudoMax, self.pseudoAng, 0.06, Color(255, 255, 255, 10))
-        debugoverlay.Text(self.pseudoPos, "Seq ID: "..tostring(seqID).." Seq Name: "..seqName, 0.06)
-        debugoverlay.BoxAngles(self:GetPos(), -extent, extent, self:GetAngles(), 0.06, Color(255, 255, 255, 10))
+        local duration = CFG.UpdateInterval + 0.05
+        debugoverlay.BoxAngles(self.pseudoPos, self.pseudoMin, self.pseudoMax, self.pseudoAng, duration, Color(255, 255, 255, 10))
+        debugoverlay.Text(self.pseudoPos, "Seq ID: "..tostring(self.lastSeqID).." Seq Name: "..self.seqName, duration)
+        debugoverlay.BoxAngles(self:GetPos(), -extent, extent, self:GetAngles(), duration, Color(255, 255, 255, 10))
     end
 
     self:NextThink(CurTime() + CFG.UpdateInterval)
@@ -275,6 +289,8 @@ function ENT:OnTakeDamage(dmginfo)
     local damage = dmginfo:GetDamage()
 
     if damage < 1 then return end
+
+    if IsValid(self.Vehicle) then self:UpdateSeat() end
 
     local inflictor = dmginfo:GetInflictor()
     local damagePos = dmginfo:GetDamagePosition()

@@ -77,7 +77,7 @@ Config.Pod = convarTable("pod", {
     { "DamageArmored",  "damage.armored",   0.35,   "Traced damage multiplier inside armored vehicles", 0 },
     { "DamageTraced",   "damage.traced",    0.40,   "Traced damage multiplier, not a headshot", 0 },
     { "DamageDirect",   "damage.direct",    0.85,   "Direct damage multiplier, not a headshot", 0 },
-    { "UpdateInterval", "update",           0.025,  "How often the seat hitbox is updated, seconds", 0 },
+    { "UpdateInterval", "update",           0.1,    "How often the size of the seat hitbox is updated, seconds. Every hit updates its place", 0 },
     { "HitMargin",      "hit.margin",       1.5,    "Extra size of the hitbox for the hit test, units", 0 },
     { "EyeOffset",      "eye.offset",       35,     "Hitbox reach from the seat to the eyes, units", 0 },
     { "HeadZone",       "head.zone",        0.7225, "Height of the head zone, part of hitbox height", 0, 1 },
