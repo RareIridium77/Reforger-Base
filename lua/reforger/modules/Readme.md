@@ -47,7 +47,7 @@ Handles ammorack logic for armored vehicles.
 Provides utilities for applying and handling damage.
 
 - **Functions**
-  - Type detection: `HasDamageType`, `HasAnyType`, `IsMeleeDamageType`, `IsSmallDamageType`, `IsCollisionDamageType`, `IsFireDamageType`  
+  - Type detection: `HasDamageType`, `HasAnyType`, `IsMeleeDamageType`, `IsSmallDamageType`, `IsCollisionDamageType`, `IsFireDamageType`, `IsCrewFireDamageType`  
   - `FixDamageForce(dmginfo, attacker, victim)`  
   - `ApplyDamageToEnt(ent, ...)` → Direct damage  
   - `ApplyPlayerDamage(ply, ...)` / `ApplyPlayersDamage(veh, dmginfo)`  

@@ -34,18 +34,6 @@ local branchCvar = Reforger.CreateConvar("update.branch", "main", "GitHub branch
 
 local updateMessage
 
--- 1 if a is newer than b, -1 if older, 0 if equal. "0.10.0" is newer than "0.9.0".
-local function CompareVersions(a, b)
-    local pa, pb = string.Explode(".", a), string.Explode(".", b)
-
-    for i = 1, math.max(#pa, #pb) do
-        local na, nb = tonumber(pa[i]) or 0, tonumber(pb[i]) or 0
-        if na ~= nb then return na > nb and 1 or -1 end
-    end
-
-    return 0
-end
-
 local function NotifyPlayer(ply)
     if updateMessage and IsValid(ply) and ply:IsSuperAdmin() then
         ply:ChatPrint("[Reforger] " .. updateMessage)
@@ -74,7 +62,7 @@ local function CheckForUpdates()
             return
         end
 
-        local result = CompareVersions(remote, Reforger.Version)
+        local result = Reforger.CompareVersions(remote, Reforger.Version)
 
         if result > 0 then
             updateMessage = "Update available: " .. Reforger.Version .. " -> " .. remote .. " (branch " .. branch .. ")"

@@ -15,6 +15,8 @@
     - Functions:
         * SafeEntity(ent) → Returns entity if valid, otherwise world
         * IsValidReforger(ent) → Checks if entity is valid for Reforger systems
+        * CompareVersions(a, b) → 1 if a is newer, -1 if older, 0 if equal
+        * HasVersion(version) → Is Reforger Base of this version or newer, for addons
         * DoInDev(func) → Executes function only in developer mode, with error handling
     - Validation:
         * Filters out invalid UAVs and ensures entity belongs to supported classes or systems
@@ -24,6 +26,22 @@ Reforger = Reforger or {}
 
 function Reforger.SafeEntity(ent)
     return IsValid(ent) and ent or game.GetWorld()
+end
+
+-- 1 if a is newer than b, -1 if older, 0 if equal. "0.10.0" is newer than "0.9.0".
+function Reforger.CompareVersions(a, b)
+    local pa, pb = string.Explode(".", a), string.Explode(".", b)
+
+    for i = 1, math.max(#pa, #pb) do
+        local na, nb = tonumber(pa[i]) or 0, tonumber(pb[i]) or 0
+        if na ~= nb then return na > nb and 1 or -1 end
+    end
+
+    return 0
+end
+
+function Reforger.HasVersion(version)
+    return Reforger.CompareVersions(Reforger.Version, version) >= 0
 end
 
 function Reforger.IsValidReforger(ent)

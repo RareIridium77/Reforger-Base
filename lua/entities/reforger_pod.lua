@@ -76,7 +76,6 @@ local IsIgnoredDamageType = { -- reforger_pod uses this
     [DMG_GENERIC] = true,
     [DMG_BLAST] = true,
     [DMG_BLAST_SURFACE] = true,
-    [DMG_BUCKSHOT] = true,
     [DMG_CLUB] = true,
     [DMG_SONIC] = true,
     [DMG_ACID] = true,
@@ -84,6 +83,13 @@ local IsIgnoredDamageType = { -- reforger_pod uses this
     [DMG_SLOWBURN] = true,
     [DMG_DROWN] = true,
     [DMG_PARALYZE] = true
+}
+
+-- These do not fly like bullets, but armor and the hull stop them too.
+local IsCoverDamageType = {
+    [DMG_BLAST] = true,
+    [DMG_BLAST_SURFACE] = true,
+    [DMG_CLUB] = true
 }
 
 local seqAdjustments = {
@@ -140,7 +146,7 @@ function ENT:Think()
     local offset = self.Vehicle:GetForward() * (adjust and adjust.offset or 0)
 
     self.pseudoPos, self.pseudoAng = vehPos + offset, vehAng
-    self.headZone = self.pseudoPos.z + (self.pseudoMax.z * CFG.HeadZone)
+    self.headZone = self.pseudoMax.z * CFG.HeadZone
 
     local extraZ = 0
 
@@ -154,10 +160,10 @@ function ENT:Think()
 
     if self.headBoneID then
         local headPos = self.Player:GetBonePosition(self.headBoneID)
-        if headPos and headPos.z > self.pseudoPos.z + self.pseudoMax.z then
-            local relativeHeadZ = headPos.z - self.pseudoPos.z
+        local relativeHeadZ = headPos and self:GetSeatHeight(headPos)
+        if relativeHeadZ and relativeHeadZ > self.pseudoMax.z then
             self.pseudoMax.z = relativeHeadZ * CFG.HeadBoneScale
-            self.headZone = self.pseudoPos.z + (self.pseudoMax.z * CFG.HeadZone)
+            self.headZone = self.pseudoMax.z * CFG.HeadZone
             extraZ = (self.pseudoMax.z - self.pseudoMin.z) * CFG.HeadMargin --margin for extent
             Reforger.DevLog(("[FakeCollision] Adjusted pseudoMax.z to head bone height: %.2f"):format(self.pseudoMax.z))
         end
@@ -177,7 +183,7 @@ function ENT:Think()
         end
 
         self.pseudoMin, self.pseudoMax = newMin * CFG.BoundsScale, newMax * CFG.BoundsScale
-        self.headZone = self.pseudoPos.z + (self.pseudoMax.z * CFG.HeadZone)
+        self.headZone = self.pseudoMax.z * CFG.HeadZone
         Reforger.DevLog(('[FakeCollision] Updated pseudo-bounds for %s (%d)'):format(seqName, seqID))
     end
 
@@ -213,6 +219,30 @@ end
 
 function ENT:DoImpactEffect(tr, dmgType)
     return true
+end
+
+-- Height over the seat along its own up axis, so a tilted vehicle changes nothing.
+function ENT:GetSeatHeight(pos)
+    return (pos - self.pseudoPos):Dot(self.pseudoAng:Up())
+end
+
+-- Is there a part of the vehicle between the player and this point.
+function ENT:IsCovered(pos)
+    local eyeDir = (self.Player:EyePos() - self.pseudoPos):GetNormalized()
+    local eyePos = self.pseudoPos + eyeDir * CFG.EyeOffset
+    local center = (eyePos + self.pseudoPos) * 0.5
+    local trace = util.TraceLine({ start = center, endpos = pos, filter = self:GetTraceFilter() })
+
+    return trace.Hit and trace.Entity ~= self.Vehicle, trace
+end
+
+-- Where an explosion or a melee hit came from.
+local function GetDamageSource(dmginfo, attacker)
+    local reported = dmginfo:GetReportedPosition()
+    if not reported:IsZero() then return reported end
+
+    local pos = dmginfo:GetDamagePosition()
+    return pos:IsZero() and attacker:GetPos() or pos
 end
 
 function ENT:GetTraceFilter()
@@ -253,10 +283,13 @@ function ENT:OnTakeDamage(dmginfo)
     local vehBase = self.VehicleBase.reforgerBase
 
     local isReforgerType = Reforger.IsValidReforger(inflictor)
-    -- IsFireDamageType counts everything as fire when the vehicle burns, and DMG_DIRECT (traced hits) for Glide.
-    local isBullet = isTraced or RDamage.IsBulletDamageType(dmgType)
-    local isFire = not isBullet and RDamage.IsFireDamageType(self.VehicleBase, dmgType)
+    local isFire = not isTraced and RDamage.IsCrewFireDamageType(self.VehicleBase, dmgType) -- traced hits are DMG_DIRECT, for Glide it is fire
     if not isReforgerType and IsIgnoredDamageType[dmgType] or isFire then
+        if not isFire and IsCoverDamageType[dmgType] and self.VehicleBase.reforgerType == "armored" then
+            local isCovered, trace = self:IsCovered(GetDamageSource(dmginfo, attacker))
+            if isCovered and not trace.HitWorld then return end -- the engine has checked the world, the source may lie on it
+        end
+
         RDamage.ApplyPlayerDamage(self.Player, damage, attacker, inflictor, nil)
         return
     end
@@ -288,13 +321,7 @@ function ENT:OnTakeDamage(dmginfo)
     if not isTraced and self.VehicleBase.reforgerType == "armored" then
         Reforger.DevLog("Damage is trace? ", isTraced, " Damage type: ", dmginfo:GetDamageBonus())
         
-        local eyeDir = (self.Player:EyePos() - self.pseudoPos):GetNormalized()
-        local eyePos = self.pseudoPos + eyeDir * CFG.EyeOffset
-        local center = (eyePos + self.pseudoPos) * 0.5
-        local trace = util.TraceLine({ start = center, endpos = hitPos, filter = self:GetTraceFilter() })
-        if trace.Hit and trace.Entity ~= self.Vehicle then
-            return
-        end
+        if self:IsCovered(hitPos) then return end
     end
 
     if isTraced and self.VehicleBase.reforgerType == "armored" then
@@ -304,20 +331,22 @@ function ENT:OnTakeDamage(dmginfo)
     if damage <= 0 then return end
     if inflictor == NULL then inflictor = game.GetWorld() end
 
-    local plyZ = self.Player:GetPos().z + self.Player:OBBMins().z
-    if hitPos.z < plyZ then return end
+    local hitHeight = self:GetSeatHeight(hitPos)
+    if hitHeight < self:GetSeatHeight(self.Player:GetPos()) + self.Player:OBBMins().z then return end
 
     local headBottom = self.headZone + CFG.HeadBottom
     local headTop = self.headZone + CFG.HeadTop
 
-    local isHeadshot = hitPos.z >= headBottom and hitPos.z <= headTop
+    local isHeadshot = hitHeight >= headBottom and hitHeight <= headTop
     local finalDamage = isHeadshot and damage or isTraced and damage * CFG.DamageTraced or damage * CFG.DamageDirect
 
     if isHeadshot then
         Reforger.DoInDev(function()
-            debugoverlay.Sphere(Vector(hitPos.x, hitPos.y, headBottom), 1, 1, Color(0, 255, 0), true)
-            debugoverlay.Sphere(Vector(hitPos.x, hitPos.y, headTop), 1, 1, Color(255, 0, 0), true)
-            debugoverlay.Line(Vector(hitPos.x, hitPos.y, headBottom), Vector(hitPos.x, hitPos.y, headTop), 1, Color(0, 255, 255), true)
+            local up = self.pseudoAng:Up()
+            local bottom, top = hitPos + up * (headBottom - hitHeight), hitPos + up * (headTop - hitHeight)
+            debugoverlay.Sphere(bottom, 1, 1, Color(0, 255, 0), true)
+            debugoverlay.Sphere(top, 1, 1, Color(255, 0, 0), true)
+            debugoverlay.Line(bottom, top, 1, Color(0, 255, 255), true)
         end)
     end
 

@@ -21,7 +21,8 @@
         * IsSmallDamageType(dmgType) → Detects small-arms damage
         * IsBulletDamageType(dmgType) → Detects bullets and shells, explosions are not bullets
         * IsCollisionDamageType(dmgType) → Detects collision damage
-        * IsFireDamageType(veh, dmgType) → Detects fire-related damage
+        * IsFireDamageType(veh, dmgType) → Detects fire-related damage, for a burning vehicle it is any damage
+        * IsCrewFireDamageType(veh, dmgType) → Fire that hurts the whole crew, without bullets and explosions
         * ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos, force) → Applies direct damage
         * ApplyPlayerDamage(ply, ...) → Applies damage to a single player
         * ApplyPlayersDamage(veh, dmginfo) → Applies damage to all players in a vehicle
@@ -120,6 +121,13 @@ function Damage.IsFireDamageType(veh, dmgType)
     end
 
     return dmganytype(dmgType, DMG_BURN, DMG_SLOWBURN)
+end
+
+-- IsFireDamageType counts everything as fire when the vehicle burns, but bullets and explosions still hit only who they hit.
+function Damage.IsCrewFireDamageType(veh, dmgType)
+    if not dmgType or hasdmgtype(dmgType, DMG_BLAST) or Damage.IsBulletDamageType(dmgType) then return false end
+
+    return Damage.IsFireDamageType(veh, dmgType)
 end
 
 function Damage.ApplyDamageToEnt(ent, damage, attacker, inflictor, custom, pos, force)
@@ -290,9 +298,7 @@ function Damage.HandleRayDamage(veh, dmginfo)
     Reforger.DevLog("Damage Fallof: ", damageFalloff)
     
     local dmgType = dmginfo:GetDamageType()
-    -- Any damage of a burning vehicle counts as fire, bullets still have to go through.
-    local isFire = not Damage.IsBulletDamageType(dmgType) and Damage.IsFireDamageType(veh, dmgType)
-    local notvaliddmg = Damage.IsCollisionDamageType(dmgType) or isFire
+    local notvaliddmg = Damage.IsCollisionDamageType(dmgType) or Damage.IsCrewFireDamageType(veh, dmgType)
 
     if notvaliddmg then return end
 
