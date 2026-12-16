@@ -28,6 +28,8 @@ local SHIP_VTOL = 150 -- units/s, the missing speed that needs all the power of 
 local BOAT_STANDS = 80 -- units/s, slower boats are not braked, they would go backwards
 local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
 local USUAL_BULLET_SPEED = 15000
+local MISSILES = { "missile", "protontorpedo" } -- icons
+local MISSILE_SPEED = 4000 -- units/s, the speed of the vehicle is added
 local CANNON_DELAY = 0.5 -- seconds between shots, slower guns are cannons and rockets
 local AUTOCANNONS = { "_ap", "flak" } -- icons of fast guns that go through thin armor
 local TANK_PARTS, TANK_FORCE = 6, 2000 -- armor parts and DSArmorIgnoreForce of tanks, armored cars have less
@@ -404,7 +406,7 @@ local function IsGun(weapon)
 end
 
 local function GetPower(weapon)
-    if weapon.Delay >= CANNON_DELAY then return 2 end
+    if weapon.Delay >= CANNON_DELAY or HasIcon(weapon, MISSILES) then return 2 end
     return HasIcon(weapon, AUTOCANNONS) and 1 or 0
 end
 
@@ -414,7 +416,15 @@ function LVSVehicle.GetWeapons(vehicle, seat)
 
     for id, weapon in ipairs(handler and vehicle.WEAPONS[index] or {}) do
         local hasAmmo = weapon.Ammo <= 0 or (weapon._CurAmmo or weapon.Ammo) > 0
-        if hasAmmo and IsGun(weapon) then table.insert(guns, { id = id, delay = weapon.Delay, power = GetPower(weapon) }) end
+        if hasAmmo and IsGun(weapon) then
+            table.insert(guns, {
+                id = id,
+                delay = weapon.Delay,
+                power = GetPower(weapon),
+                isMissile = HasIcon(weapon, MISSILES),
+                isHot = weapon.Overheated == true
+            })
+        end
     end
 
     return guns
@@ -492,6 +502,15 @@ local function GetHullTurn(vehicle, seat, index, angles)
     return yaw - math.Clamp(yaw, vehicle.TurretYawMin, vehicle.TurretYawMax), true
 end
 
+local function GetBulletSpeed(vehicle, handler, index, hasSight)
+    if hasSight then return vehicle.TurretBallisticsProjectileVelocity end
+
+    local weapon = vehicle.WEAPONS[index] and vehicle.WEAPONS[index][handler:GetSelectedWeapon()]
+    if weapon and HasIcon(weapon, MISSILES) then return MISSILE_SPEED + vehicle:GetVelocity():Length() end
+
+    return USUAL_BULLET_SPEED
+end
+
 function LVSVehicle.GetAim(vehicle, ply, pos, velocity)
     local seat = ply:GetVehicle()
     local handler, index = GetWeaponHandler(vehicle, seat)
@@ -499,7 +518,7 @@ function LVSVehicle.GetAim(vehicle, ply, pos, velocity)
 
     local eyePos = GetEyePos(vehicle, seat, handler, index)
     local hasSight = HasSight(vehicle, index)
-    local time = pos:Distance(eyePos) / (hasSight and vehicle.TurretBallisticsProjectileVelocity or USUAL_BULLET_SPEED)
+    local time = pos:Distance(eyePos) / GetBulletSpeed(vehicle, handler, index, hasSight)
     local target = pos + velocity * time
 
     -- Some sights do not know that shells fall, then the player has to look higher.
