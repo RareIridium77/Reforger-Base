@@ -451,6 +451,16 @@ local function GetEyePos(vehicle, seat, handler, index)
     return handler:GetPos()
 end
 
+-- Seats are low in the hull, so turrets without an own sight look from the roof.
+function LVSVehicle.GetEyePos(vehicle, ply)
+    local handler, index = GetWeaponHandler(vehicle, ply:GetVehicle())
+    if not handler or not HasTurret(vehicle, index) then return ply:GetShootPos() end
+    if HasSight(vehicle, index) then return (vehicle:GetTurretViewOrigin()) end
+
+    local center = vehicle:OBBCenter()
+    return vehicle:LocalToWorld(Vector(center.x, center.y, vehicle:OBBMaxs().z))
+end
+
 local function GetAngleBetween(first, second)
     return math.deg(math.acos(math.Clamp(first:Dot(second), -1, 1)))
 end

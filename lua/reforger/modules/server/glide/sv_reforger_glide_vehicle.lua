@@ -369,6 +369,16 @@ local function GetView(ply, pos)
     return offset:Angle()
 end
 
+function GlideVehicle.GetEyePos(vehicle, ply)
+    local seat = ply:GetVehicle()
+    if seat == GlideVehicle.GetDriverSeat(vehicle) and vehicle.GetTurretOrigin then return (vehicle:GetTurretOrigin()) end
+
+    local turret = GetTurret(vehicle, seat)
+    local body = turret and turret:GetGunBody()
+
+    return IsValid(body) and body:GetPos() or ply:GetShootPos()
+end
+
 -- Bullets of turrets hit at once.
 local function GetTurretAim(vehicle, ply, turret, pos)
     local body = turret:GetGunBody()

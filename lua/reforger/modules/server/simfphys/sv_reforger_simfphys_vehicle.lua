@@ -260,6 +260,11 @@ local function GetMuzzle(vehicle, seat)
     return muzzle.Pos, direction:GetNormalized()
 end
 
+function SimfphysVehicle.GetEyePos(vehicle, ply)
+    local seat = ply:GetVehicle()
+    return HasCrosshair(seat) and GetMuzzle(vehicle, seat) or ply:GetShootPos()
+end
+
 -- Degrees to one side the gun can turn, nil when it turns around.
 local function GetYawLimit(vehicle, seat)
     local names = seat == vehicle:GetDriverSeat() and YAW_PARAMETERS or GUNNER_YAW_PARAMETERS

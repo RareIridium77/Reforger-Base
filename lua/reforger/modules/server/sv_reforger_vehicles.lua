@@ -58,6 +58,7 @@ local DEFAULTS = {
 
     -- Weapons of a seat, the player who uses them must sit there
     GetWeapons = function(vehicle, seat) return {} end, -- list of { id, delay between shots, power, isMissile, isHot (has to cool down) }, only guns that have ammo. power is the armor it can hurt, see GetArmor
+    GetEyePos = function(vehicle, ply) return ply:GetShootPos() end, -- from where he sees the world: the sight of his turret, not the seat inside of the hull
     SelectWeapon = function(vehicle, seat, id) end,
     GetAim = function(vehicle, ply, pos, velocity) return nil end, -- where to look to hit a moving point: world angles, degrees the gun still has to turn, degrees the hull has to turn (plus is left), true when the gun shoots only to one side of the hull
     LookAt = function(vehicle, ply, angles) return angles end, -- turns the view to world angles and keeps it until ReleaseKeys, returns the angles of CUserCmd
