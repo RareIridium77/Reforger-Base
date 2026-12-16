@@ -46,5 +46,4 @@ These addons may interfere with Reforger’s damage logic and cause unintended b
 ---
 
 ## License
-You may freely use and modify this base in your Garry’s Mod projects.  
-Attribution is appreciated.  
+MIT, see [LICENSE](LICENSE). Use it, change it, reupload it, but keep the author and the license text.
