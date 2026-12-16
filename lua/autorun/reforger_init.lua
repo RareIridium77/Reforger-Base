@@ -79,6 +79,7 @@ local function EntityCreated(ent)
     if Reforger.Disabled then return end
     if not IsValid(ent) then return end
     Reforger:InitializeEntity(ent)
+    if CLIENT then Reforger._internal:RequestEntityNetData(ent) end
 end
 hook.Add("OnEntityCreated", "Reforger.EntityHook", EntityCreated)
 
@@ -100,9 +101,14 @@ local function InitPostEntity()
         hook.Remove("Think", "Reforger.GlobalThinkHook")
         ErrorNoHalt("You have no installed LVS/Glide/Simfphys BASE. Addon disabled.")
 
-        timer.Simple(1, function()
-            net.Start("Reforger.NotifyDisabled")
-            net.Broadcast()
+        -- Nobody is on the server yet, everyone is told when he joins.
+        hook.Add("PlayerInitialSpawn", "Reforger.NotifyDisabled", function(ply)
+            timer.Simple(1, function()
+                if not IsValid(ply) then return end
+
+                net.Start("Reforger.NotifyDisabled")
+                net.Send(ply)
+            end)
         end)
 
         return

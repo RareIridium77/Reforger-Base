@@ -25,6 +25,7 @@
         * Reforger:InitializeEntity(ent) → Public wrapper
     - Networking:
         * "Reforger.InitializeEntity" → Syncs entity state from server to clients
+        * "Reforger.RequestEntity" → A client saw the entity later than it was made (joined late, was far away) and asks for the state
     - Hooks:
         * Reforger.EntityInitialized → Fired after initialization is complete
     - Safety:
@@ -98,6 +99,17 @@ function Reforger._internal:WriteEntityNetData(ent)
     end
 end
 
+-- ply: nil sends to everybody
+function Reforger._internal:SendEntityNetData(ent, ply)
+    net.Start("Reforger.InitializeEntity")
+    net.WriteEntity(ent)
+
+    -- Write networked params compactly
+    self:WriteEntityNetData(ent)
+
+    if ply then net.Send(ply) else net.Broadcast() end
+end
+
 -- Read entity network data
 function Reforger._internal:ReadEntityNetData(ent)
     for key, info in pairs(self.netParams) do
@@ -146,13 +158,7 @@ function Reforger._internal:InitializeEntity(ent)
             ref.Engines._internal:CacheEngine(ent)
             ref.Rotors._internal:CacheRotors(ent)
 
-            net.Start("Reforger.InitializeEntity")
-            net.WriteEntity(ent)
-
-            -- Write networked params compactly
-            self:WriteEntityNetData(ent)
-
-            net.Broadcast()
+            self:SendEntityNetData(ent)
         end)
     end
 
@@ -172,7 +178,38 @@ function Reforger:InitializeEntity(ent)
     Reforger._internal:InitializeEntity(ent)
 end
 
+if SERVER then
+    util.AddNetworkString("Reforger.RequestEntity")
+
+    local REQUEST_PAUSE = 1 -- seconds, for one player and one entity
+
+    net.Receive("Reforger.RequestEntity", function(_, ply)
+        local ent = net.ReadEntity()
+        if not IsValid(ent) or not ent.reforgerBase then return end -- not ready yet, everybody gets it soon
+
+        ent.reforgerRequests = ent.reforgerRequests or {}
+        if CurTime() < (ent.reforgerRequests[ply] or 0) then return end
+        ent.reforgerRequests[ply] = CurTime() + REQUEST_PAUSE
+
+        Reforger._internal:SendEntityNetData(ent, ply)
+    end)
+end
+
 if CLIENT then
+    local REQUEST_DELAY = 1 -- seconds, a new vehicle gets its state without asking
+
+    function Reforger._internal:RequestEntityNetData(ent)
+        if ent.IsReforgerEntity or not Reforger.IsValidReforger(ent) then return end
+
+        timer.Simple(REQUEST_DELAY, function()
+            if not IsValid(ent) or ent.reforgerBase then return end
+
+            net.Start("Reforger.RequestEntity")
+            net.WriteEntity(ent)
+            net.SendToServer()
+        end)
+    end
+
     net.Receive("Reforger.InitializeEntity", function(len)
         local ent = net.ReadEntity()
         if not IsValid(ent) then return end

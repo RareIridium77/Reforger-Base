@@ -34,7 +34,7 @@
         * Validates input types and provides fallback values
 ]]
 
-local FCVAR_SERVER = bit.bor(FCVAR_ARCHIVE, FCVAR_NOTIFY)
+local FCVAR_SERVER = FCVAR_ARCHIVE -- no FCVAR_NOTIFY: a reset of a menu page would fill the chat
 local FCVAR_CLIENT = bit.bor(FCVAR_ARCHIVE, FCVAR_SERVER_CAN_EXECUTE)
 
 Reforger = Reforger or {}
