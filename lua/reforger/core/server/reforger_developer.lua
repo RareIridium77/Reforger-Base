@@ -13,7 +13,7 @@
     Reforger Admin & Dev Commands
     - Provides admin-only developer utilities for debugging and controlling Reforger
     - Validation:
-        * Reforger.AdminDevToolValidation(ply) → Ensures admin + devmode
+        * Reforger.AdminDevToolValidation(ply) → Ensures admin, developer 1 is not needed
     - Command Registration:
         * Reforger.CreateAdminCommand(name, desc, callback) → Creates prefixed admin command (dev.reforger.*)
     - Helper:
@@ -47,10 +47,10 @@ Reforger = Reforger or {}
 
 function Reforger.AdminDevToolValidation(ply)
     if not IsValid(ply) then return false end
-    if not ply:IsAdmin() and not ply:IsSuperAdmin() then Reforger.Log("You are not admin or either super admin.") return false end
-    if GetConVar("developer"):GetInt() <= 0 then Reforger.Log("Developer mode disabled. Enable it => 'developer 1'") return false end
+    if ply:IsAdmin() then return true end -- superadmins too
 
-    return true
+    ply:ChatPrint("[Reforger] This command is only for admins.")
+    return false
 end
 
 function Reforger.CreateAdminCommand(name, descOrCallback, maybeCallback)
