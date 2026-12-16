@@ -3,10 +3,12 @@
 local LVSVehicle = {}
 
 local KEYS = {
-    "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE"
+    "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE", "ATTACK", "ZOOM"
 }
 
 local ENGINE_PRESS_TIME, ENGINE_PRESS_INTERVAL = 0.2, 0.8 -- bikes have a kick starter and need several attempts
+local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
+local USUAL_BULLET_SPEED = 15000
 
 -- Seats
 
@@ -141,6 +143,133 @@ end
 function LVSVehicle.ReleaseKeys(ply)
     if not ply.lvsSetInput then return end
     for _, key in ipairs(KEYS) do ply:lvsSetInput(key, false) end
+end
+
+-- Weapons
+
+-- LVS keeps weapons of the driver in the vehicle and weapons of passengers in an entity on the seat.
+local function GetWeaponHandler(vehicle, seat)
+    if seat == vehicle:GetDriverSeat() then return vehicle, 1 end
+
+    local handler = seat:lvsGetWeapon()
+    if IsValid(handler) then return handler, handler:GetPodIndex() end
+end
+
+-- Switches like "turret off", doors and lights are weapons too, they have no own Attack.
+local function IsGun(weapon)
+    if weapon.UseableByAI == false or weapon.Attack == LVS.WEAPONS.DEFAULT.Attack then return false end
+
+    local icon = type(weapon.Icon) == "IMaterial" and weapon.Icon:GetName() or ""
+    for _, name in ipairs(NOT_GUNS) do
+        if string.find(icon, name, 1, true) then return false end
+    end
+
+    return true
+end
+
+function LVSVehicle.GetWeapons(vehicle, seat)
+    local handler, index = GetWeaponHandler(vehicle, seat)
+    local guns = {}
+
+    for id, weapon in ipairs(handler and vehicle.WEAPONS[index] or {}) do
+        local hasAmmo = weapon.Ammo <= 0 or (weapon._CurAmmo or weapon.Ammo) > 0
+        if hasAmmo and IsGun(weapon) then table.insert(guns, { id = id, delay = weapon.Delay }) end
+    end
+
+    return guns
+end
+
+function LVSVehicle.SelectWeapon(vehicle, seat, id)
+    local handler = GetWeaponHandler(vehicle, seat)
+    if handler and handler:GetSelectedWeapon() ~= id then handler:SelectWeapon(id) end
+end
+
+local function HasTurret(vehicle, index)
+    return vehicle.AimTurret ~= nil and vehicle.TurretPodIndex == index
+end
+
+-- Turrets with sh_turret_ballistics.lua: the barrel meets the line of sight while ZOOM is pressed.
+local function HasSight(vehicle, index)
+    return HasTurret(vehicle, index) and vehicle.GetTurretViewOrigin ~= nil
+end
+
+local function GetEyePos(vehicle, seat, handler, index)
+    if HasSight(vehicle, index) then return (vehicle:GetTurretViewOrigin()) end
+    if handler == vehicle then return seat:LocalToWorld(seat:OBBCenter()) end
+
+    return handler:GetPos()
+end
+
+local function GetAngleBetween(first, second)
+    return math.deg(math.acos(math.Clamp(first:Dot(second), -1, 1)))
+end
+
+-- Degrees between the barrel and the direction it needs. Other guns shoot where the player looks, so they are always ready.
+local function GetGunError(vehicle, index, angles, hitPos)
+    if HasSight(vehicle, index) then
+        local muzzle = vehicle:GetAttachment(vehicle:LookupAttachment(vehicle.TurretBallisticsMuzzleAttachment))
+        return muzzle and GetAngleBetween(muzzle.Ang:Forward(), (hitPos - muzzle.Pos):GetNormalized()) or 0
+    end
+
+    if not HasTurret(vehicle, index) or vehicle.TurretFakeBarrel then return 0 end
+
+    local wanted = vehicle:WorldToLocalAngles(angles)
+    local pitch = math.AngleDifference(wanted.p, vehicle:GetTurretPitch())
+    local yaw = math.AngleDifference(wanted.y, vehicle:GetTurretYaw())
+
+    return math.max(math.abs(pitch), math.abs(yaw))
+end
+
+-- Tank destroyers turn the gun only a bit, the rest is done by the hull.
+local function GetHullTurn(vehicle, index, angles)
+    if not HasTurret(vehicle, index) or not vehicle.TurretYawMin or not vehicle.TurretYawMax then return 0 end
+
+    local yaw = math.NormalizeAngle(vehicle:WorldToLocalAngles(angles).y)
+    return yaw - math.Clamp(yaw, vehicle.TurretYawMin, vehicle.TurretYawMax)
+end
+
+function LVSVehicle.GetAim(vehicle, ply, pos, velocity)
+    local seat = ply:GetVehicle()
+    local handler, index = GetWeaponHandler(vehicle, seat)
+    if not handler then return end
+
+    local eyePos = GetEyePos(vehicle, seat, handler, index)
+    local hasSight = HasSight(vehicle, index)
+    local time = pos:Distance(eyePos) / (hasSight and vehicle.TurretBallisticsProjectileVelocity or USUAL_BULLET_SPEED)
+    local target = pos + velocity * time
+
+    -- Some sights do not know that shells fall, then the player has to look higher.
+    local higher = hasSight and target - physenv.GetGravity() * time ^ 2 or target
+    local angles = ((vehicle.TurretBallisticsPredicted and target or higher) - eyePos):Angle()
+
+    return angles, GetGunError(vehicle, index, angles, higher), GetHullTurn(vehicle, index, angles)
+end
+
+-- Eye angles are set relative to the seat. But with mouse aim and in some vehicles LVS takes them as world angles.
+local function IsWorldView(vehicle, ply, seat)
+    local handler = GetWeaponHandler(vehicle, seat)
+    if not handler then return false end
+
+    local aim, eyes = handler:GetAimVector(), ply:EyeAngles()
+    return seat:WorldToLocalAngles(eyes):Forward():Dot(aim) > eyes:Forward():Dot(aim) + 0.0001
+end
+
+function LVSVehicle.LookAt(vehicle, ply, angles)
+    local seat = ply:GetVehicle()
+    local view = IsWorldView(vehicle, ply, seat) and angles or seat:WorldToLocalAngles(angles)
+
+    view = Angle(view.p, view.y, 0)
+    ply:SetEyeAngles(view)
+
+    return view
+end
+
+-- ZOOM only for turrets with a sight, some machine guns shoot in another direction with it.
+function LVSVehicle.PressFire(vehicle, ply, isPressed)
+    local _, index = GetWeaponHandler(vehicle, ply:GetVehicle())
+
+    ply:lvsSetInput("ZOOM", index ~= nil and HasSight(vehicle, index))
+    ply:lvsSetInput("ATTACK", isPressed)
 end
 
 -- Teams

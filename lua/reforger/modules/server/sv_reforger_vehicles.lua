@@ -41,6 +41,13 @@ local DEFAULTS = {
     PressKeys = function(vehicle, ply, controls) end,
     ReleaseKeys = function(ply) end,
 
+    -- Weapons of a seat, the player who uses them must sit there
+    GetWeapons = function(vehicle, seat) return {} end, -- list of { id, delay between shots }, only guns that have ammo
+    SelectWeapon = function(vehicle, seat, id) end,
+    GetAim = function(vehicle, ply, pos, velocity) return nil end, -- where to look to hit a moving point: world angles, degrees the gun still has to turn, degrees the hull has to turn (plus is left)
+    LookAt = function(vehicle, ply, angles) return angles end, -- turns the view to world angles, returns angles for CUserCmd:SetViewAngles
+    PressFire = function(vehicle, ply, isPressed) end,
+
     -- Teams, nil when the base has none
     GetPlayerTeam = function(ply) return nil end,
     SetPlayerTeam = function(ply, number) end,
