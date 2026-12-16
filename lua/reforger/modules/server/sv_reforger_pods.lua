@@ -1,3 +1,14 @@
+--[[-------------------------------------------------------------------------
+    [Reforger] Base (Framework)
+
+    Unified system for advanced vehicle logic and damage simulation.
+    Supports LVS / Simfphys / Gmod Glide. Open-source.
+
+    Created by RareIridium77
+    https://github.com/RareIridium77
+
+-------------------------------------------------------------------------]]
+
 --[[
     Pods Module for Reforger
     - Manages collision pods for players inside vehicles

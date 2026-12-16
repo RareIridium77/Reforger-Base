@@ -1,3 +1,14 @@
+--[[-------------------------------------------------------------------------
+    [Reforger] Base (Framework)
+
+    Unified system for advanced vehicle logic and damage simulation.
+    Supports LVS / Simfphys / Gmod Glide. Open-source.
+
+    Created by RareIridium77
+    https://github.com/RareIridium77
+
+-------------------------------------------------------------------------]]
+
 --[[
     Damage Module for Reforger
     - Provides utilities for handling and applying entity/vehicle damage
