@@ -89,17 +89,12 @@ if Reforger.Init then return end
 util.AddNetworkString("Reforger.NotifyDisabled")
 util.AddNetworkString("Reforger.InitializeEntity")
 
-local function DisableReforger()
-    if not istable(Reforger) then return end
-    Reforger = {Disabled = true}
-end
-
 local function InitPostEntity()
     local noBases = not LVS and not simfphys and not Glide
     if noBases then
         Reforger.Log(Color(255, 155, 155), "[Reforger] No compatible vehicle base detected (LVS / Simfphys / Glide). Framework disabled.")
 
-        DisableReforger() -- Disable whole Reforger нахуй
+        Reforger.Disabled = true -- the table stays, hooks of modules and other addons still use it
 
         hook.Remove("OnEntityCreated", "Reforger.EntityHook")
         hook.Remove("Think", "Reforger.GlobalThinkHook")

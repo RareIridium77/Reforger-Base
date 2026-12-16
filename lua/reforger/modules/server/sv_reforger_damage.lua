@@ -361,6 +361,8 @@ function Damage.StopLimitedFire(ent)
 end
 
 local function HandleReforgerDamage(target, dmginfo)
+    if Reforger.Disabled then return end
+
     if Reforger.IsValidReforger(target) then
         if target.CallDamageHook == false then return end
 

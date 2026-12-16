@@ -46,7 +46,7 @@
     Notes:
         - Blacklist takes absolute priority
         - Missing realm detection results in warnings, not errors
-        - Prints every action for traceability
+        - Prints every action with developer 1
 ]]
 
 local blacklist = {
@@ -75,28 +75,33 @@ local function StringHasKeyword(path, keywords)
 	return false
 end
 
+-- One line per file is useful only for developers.
+local function Report(text)
+	if GetConVar("developer"):GetInt() > 0 then print(text) end
+end
+
 local function AddLuaFile(path, realm)
 	if realm == "server" then
 		if SERVER then
 			include(path)
-			print("Reforger [Server] Included: " .. path)
+			Report("Reforger [Server] Included: " .. path)
 		end
 	elseif realm == "client" then
 		if SERVER then
 			AddCSLuaFile(path)
-			print("Reforger [Client] AddCS: " .. path)
+			Report("Reforger [Client] AddCS: " .. path)
 		elseif CLIENT then
 			include(path)
-			print("Reforger [Client] Included: " .. path)
+			Report("Reforger [Client] Included: " .. path)
 		end
 	elseif realm == "shared" then
 		if SERVER then
 			AddCSLuaFile(path)
 			include(path)
-			print("Reforger [Shared] AddCS + Include: " .. path)
+			Report("Reforger [Shared] AddCS + Include: " .. path)
 		elseif CLIENT then
 			include(path)
-			print("Reforger [Shared] Included: " .. path)
+			Report("Reforger [Shared] Included: " .. path)
 		end
 	end
 end
@@ -127,7 +132,7 @@ local function RecursiveLoad(basePath, root)
 
 		local fullPath = basePath .. "/" .. fileName
 		if blacklist[fullPath] then
-			print("[SKIP] Blacklisted: " .. fullPath)
+			Report("[SKIP] Blacklisted: " .. fullPath)
 			continue
 		end
 

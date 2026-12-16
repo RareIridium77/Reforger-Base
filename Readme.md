@@ -13,6 +13,13 @@ Its main purpose is to provide a unified damage and logic framework for differen
 
 ---
 
+## Install
+Subscribe on [Steam](https://steamcommunity.com/sharedfiles/filedetails/?id=3516478641), or put this folder into `garrysmod/addons` and restart the game or the server. At least one of LVS, Glide or Simfphys is needed, without them Reforger turns itself off. GitHub has the newest version.
+
+The server asks GitHub once if there is a newer version, `reforger.update.check 0` turns it off.
+
+---
+
 ## Documentation
 Documentation is provided directly in the source code and in the project folders.  
 Each core system, module, and entity includes inline documentation for developers.

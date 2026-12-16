@@ -34,6 +34,7 @@ util.AddNetworkString("Reforger.SendGlideOffsets")
 net.Receive("Reforger.SendGlideOffsets", function(_, ply)
     local ent = net.ReadEntity()
     if not IsValid(ent) or not ent.IsGlideVehicle then return end
+    if ent.EngineFireOffsets then return end -- the same for every client, the first answer is enough
 
     local count = net.ReadUInt(8)
     if count <= 0 or count > 16 then
@@ -46,8 +47,9 @@ net.Receive("Reforger.SendGlideOffsets", function(_, ply)
     for i = 1, count do
         local offset = net.ReadVector()
 
-        if not isvector(offset) then
-            Reforger.Log("Received non-vector offset. Player: " .. tostring(ply))
+        -- Not "greater than", this way broken numbers are blocked too.
+        if not (offset:Length() <= ent:BoundingRadius() * 2) then
+            Reforger.Log("Blocked offset outside of the vehicle from " .. tostring(ply))
             return
         end
 

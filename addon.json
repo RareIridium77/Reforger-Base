@@ -1,0 +1,14 @@
+{
+    "title": "[Reforger] - Framework",
+    "type": "tool",
+    "tags": [
+        "realism",
+        "roleplay"
+    ],
+    "ignore": [
+        "*.md",
+        "LICENSE",
+        ".git*",
+        "*.psd"
+    ]
+}
