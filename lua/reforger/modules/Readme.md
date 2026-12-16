@@ -74,7 +74,8 @@ Handles Simfphys & Glide engine entities.
 One set of functions for every vehicle base. Only LVS has an adapter for now.
 
 - **Functions**
-  - `Reforger.Vehicle.GetAdapter(vehicle)` → Functions of its base or nil: seats, doors, state, keys, teams  
+  - `Reforger.Vehicle.GetAdapter(vehicle)` → Functions of its base or nil: seats, doors, state, keys, weapons, teams  
+  - `GetMovement(vehicle)` of an adapter → `"ground"`, `"hover"`, `"water"` (drive with `PressKeys`), `"air"` (use `Fly`) or nil  
   - `Reforger.Vehicle.GetTraceFilter(vehicle)` → Vehicle, its crew and their hitboxes  
   - `Reforger.Vehicle.AddAdapter(name, adapter)` → Adds a vehicle base  
 
