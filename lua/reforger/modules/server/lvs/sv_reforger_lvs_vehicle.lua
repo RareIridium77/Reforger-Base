@@ -3,14 +3,17 @@
 local LVSVehicle = {}
 
 local KEYS = {
-    "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE", "ATTACK", "ZOOM"
+    "CAR_THROTTLE", "CAR_THROTTLE_MOD", "CAR_BRAKE", "CAR_STEER_LEFT", "CAR_STEER_RIGHT", "CAR_HANDBRAKE", "ENGINE", "ATTACK", "ZOOM",
+    "+THRUST_SF", "-THRUST_SF", "+VTOL_Y_SF", "-VTOL_Y_SF", "+VTOL_Z_SF", "-VTOL_Z_SF"
 }
 
-local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water", fakehover = "hover", walker = "hover", helicopter = "air" } -- TODO: planes
+local MOVEMENTS = { car = "ground", tank = "ground", bike = "ground", boat = "water", fakehover = "hover", walker = "hover", helicopter = "air", starfighter = "air", repulsorlift = "air" } -- TODO: planes
 local ENGINE_PRESS_TIME, ENGINE_PRESS_INTERVAL = 0.2, 0.8 -- bikes have a kick starter and need several attempts
 local HOVER_TURN = 30 -- degrees from the front for a full steer, LVS turns hovers to the view
 local WALKER_SPEED, WALKER_FAST, WALKER_STEER, WALKER_RATE = 100, 150, 0.2, 3.5 -- same as in lvs_walker_atte and lvs_walker_hsd
 local HELI_TILT = 30 -- degrees, the most a helicopter leans to speed up or to brake
+local SHIP_PITCH, SHIP_LEVEL_SPEED = 30, 200 -- degrees, the most a starfighter looks up or down, slower ones stay level
+local SHIP_VTOL = 150 -- units/s, the missing speed that needs all the power of the small engines
 local BOAT_STANDS = 80 -- units/s, slower boats are not braked, they would go backwards
 local NOT_GUNS = { "smoke_launcher", "grenade_launcher" } -- icons, LVS has no other mark for them
 local USUAL_BULLET_SPEED = 15000
@@ -278,7 +281,7 @@ function LVSVehicle.PressKeys(vehicle, ply, controls)
 end
 
 -- Same formulas as ENT:CalcAIMove of lvs_base_helicopter, keys are too rough for a stable flight.
-local function FlyHelicopter(vehicle, velocity, yaw)
+local function FlyHelicopter(vehicle, ply, velocity, yaw)
     local body = vehicle:GetPhysicsObject()
     if not IsValid(body) then return end
 
@@ -298,11 +301,44 @@ local function FlyHelicopter(vehicle, velocity, yaw)
     vehicle:SetThrust(math.Clamp(missing.z / 50, -1, 1))
 end
 
+-- Presses one of two opposite keys until the difference is small.
+local function PressPair(ply, plus, minus, difference, deadzone)
+    ply:lvsSetInput(plus, difference > deadzone)
+    ply:lvsSetInput(minus, difference < -deadzone)
+end
+
+-- Starfighters and gunships have thrust only along the nose, small engines move them slowly up, down and to the sides.
+local function FlyShip(vehicle, ply, velocity, yaw)
+    local angles = vehicle:GetAngles()
+    local missing = velocity - vehicle:GetVelocity()
+    local flat = Angle(0, angles.y, 0)
+    local wanted = math.max(velocity:Dot(flat:Forward()), 0)
+
+    local pitch = 0
+    if wanted > SHIP_LEVEL_SPEED then
+        pitch = math.Clamp(-math.deg(math.atan2(velocity.z, wanted)), -SHIP_PITCH, SHIP_PITCH)
+    end
+
+    -- LVS divides by the difference of angles, it must never be zero.
+    vehicle:ApproachTargetAngle(Angle(pitch + math.Rand(0.01, 0.05), yaw + math.Rand(0.01, 0.05), 0))
+
+    local throttle = wanted / math.cos(math.rad(pitch)) / vehicle.MaxVelocity
+    PressPair(ply, "+THRUST_SF", "-THRUST_SF", math.min(throttle, 1) - vehicle:GetThrottle(), 0.01)
+
+    -- These engines are slow to start and to stop, so they are pressed only until they have the needed power.
+    local power = vehicle:GetNWVtolMove()
+    PressPair(ply, "+VTOL_Z_SF", "-VTOL_Z_SF", math.Clamp(missing:Dot(vehicle:GetUp()) / SHIP_VTOL, -1, 1) - power.z, 0.1)
+    PressPair(ply, "+VTOL_Y_SF", "-VTOL_Y_SF", math.Clamp(-missing:Dot(vehicle:GetRight()) / SHIP_VTOL, -1, 1) - power.y, 0.1)
+end
+
+local FLY = { helicopter = FlyHelicopter, starfighter = FlyShip, repulsorlift = FlyShip }
+
 function LVSVehicle.Fly(vehicle, ply, velocity, yaw)
     ply:lvsSetInput("ENGINE", IsEngineKeyDown(vehicle))
     if not vehicle:GetEngineActive() then return end
 
-    FlyHelicopter(vehicle, velocity, yaw)
+    local fly = FLY[vehicle:GetVehicleType()]
+    if fly then fly(vehicle, ply, velocity, yaw) end
 end
 
 function LVSVehicle.ReleaseKeys(ply)
