@@ -211,7 +211,7 @@ local function AskName(page)
         end
 
         page.chosenPreset = string.sub(string.Trim(title), 1, MAX_TITLE)
-        Menu.BuildPage(page)
+        Menu.RefreshWindow()
     end)
 end
 
@@ -220,7 +220,7 @@ local function AskDelete(page, preset)
         "Delete", function()
             Menu.DeletePreset(page, preset.title)
             page.chosenPreset = nil
-            Menu.BuildPage(page)
+            Menu.RefreshWindow()
         end,
         "Cancel", function() end)
 end
@@ -228,7 +228,8 @@ end
 function Menu.BuildPresets(page, panel)
     local form = vgui.Create("DForm", panel)
     form:SetLabel("Presets")
-    panel:AddItem(form)
+    form:Dock(TOP)
+    form:DockMargin(6, 6, 6, 0)
 
     local list = Menu.GetPresets(page)
     local active = Menu.GetActivePreset(page)

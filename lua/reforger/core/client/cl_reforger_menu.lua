@@ -11,7 +11,7 @@
 
 --[[
     Reforger Menu, client side
-    - Spawn menu tab "Reforger", one page for every addon
+    - The window with all settings is in cl_reforger_menu_window.lua, the spawn menu tab "Reforger" only opens it
     - Addons add a page with Reforger.Menu.AddPage(id, { title, order, prefixes, build })
       from lua/reforger/modules/client/<addon>/ (core is loaded before modules)
     - Presets of a page are in cl_reforger_menu_presets.lua
@@ -19,7 +19,6 @@
       (see core/server/reforger_menu.lua) and changes are sent back after a short wait
     - The widgets never use SetConVar: they set the value by hand
     - A value that came from the server is never sent back
-    - Items of one category are sorted by their text, so pages are sorted by title
 ]]
 
 Reforger = Reforger or {}
@@ -154,6 +153,7 @@ function Menu.AddPage(id, def)
     page.order = tonumber(def.order) or 100
     page.prefixes = prefixes
     page.build = isfunction(def.build) and def.build or nil
+    page.sections = istable(def.sections) and def.sections or nil -- see cl_reforger_menu_window.lua
     page.widgets = page.widgets or {}
     page.shown = page.shown or {}
     page.groups = page.groups or {}
@@ -259,6 +259,8 @@ function Menu.Apply(name, force)
             widget.Update(force)
         end
     end
+
+    for _, update in ipairs(Menu.WindowWidgets and Menu.WindowWidgets[name] or {}) do update() end
 end
 
 -- Value from the server. A value that is waiting to be sent wins, the server gets it soon anyway
@@ -393,6 +395,12 @@ local function LimitText(info)
 
     return ""
 end
+
+-- For the window
+Menu.Tools = {
+    IsAdmin = IsAdmin, IsSuper = IsSuper, GroupOf = GroupOf, Differs = Differs, Decimals = Decimals,
+    WidgetKind = WidgetKind, LimitText = LimitText, ShortValue = ShortValue, FormatNumber = FormatNumber
+}
 
 -- Adds the controls of one server convar to the form. The widget is kept in page.widgets
 local function AddConvar(page, form, name, label)
@@ -679,8 +687,6 @@ function Menu.BuildPage(page)
 
     AddButton(panel, "Refresh", Menu.Refresh)
 
-    if IsSuper() and Menu.BuildPresets then Menu.BuildPresets(page, panel) end
-
     if page.build then
         local ok, err = pcall(page.build, panel, MakeHelper(page, panel))
 
@@ -710,6 +716,8 @@ function Menu.RebuildAll()
     for _, page in pairs(Menu.Pages) do
         if IsValid(page.panel) then SafeBuild(page) end
     end
+
+    if Menu.RefreshWindow then Menu.RefreshWindow(true) end
 end
 
 -- Called when a page is opened for the first time
@@ -735,11 +743,12 @@ hook.Add("AddToolMenuCategories", "Reforger.Menu", function()
 end)
 
 hook.Add("PopulateToolMenu", "Reforger.Menu", function()
-    for _, page in ipairs(Menu.SortedPages()) do
-        local id = page.id
+    spawnmenu.AddToolMenuOption(TAB, CATEGORY, "Reforger.Window", "Open settings", "", "", function(panel)
+        panel:Help("All settings are in one window. Console: reforger_menu")
+        AddButton(panel, "Open settings", function() Menu.OpenWindow() end)
 
-        spawnmenu.AddToolMenuOption(TAB, CATEGORY, "Reforger.Page." .. id, page.title, "", "", function(panel)
-            Menu.OpenPage(id, panel)
-        end)
-    end
+        for _, page in ipairs(Menu.SortedPages()) do
+            AddButton(panel, page.title, function() Menu.OpenWindow(page.id) end)
+        end
+    end)
 end)
