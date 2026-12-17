@@ -14,6 +14,7 @@
     - Spawn menu tab "Reforger", one page for every addon
     - Addons add a page with Reforger.Menu.AddPage(id, { title, order, prefixes, build })
       from lua/reforger/modules/client/<addon>/ (core is loaded before modules)
+    - Presets of a page are in cl_reforger_menu_presets.lua
     - Server convars are not replicated, so values come from the server by net messages
       (see core/server/reforger_menu.lua) and changes are sent back after a short wait
     - The widgets never use SetConVar: they set the value by hand
@@ -677,6 +678,8 @@ function Menu.BuildPage(page)
     end
 
     AddButton(panel, "Refresh", Menu.Refresh)
+
+    if IsSuper() and Menu.BuildPresets then Menu.BuildPresets(page, panel) end
 
     if page.build then
         local ok, err = pcall(page.build, panel, MakeHelper(page, panel))
