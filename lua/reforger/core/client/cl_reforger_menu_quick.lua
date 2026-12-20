@@ -30,6 +30,12 @@ Menu.QuickWidgets = Menu.QuickWidgets or {} -- [name] = list of functions that s
 
 local window
 
+-- A text field in the context menu takes the keyboard for it (sandbox does that), and when the field goes away
+-- with the window nobody gives it back: C stops closing the menu. So the window gives it back itself.
+local function ReleaseKeyboard()
+    if IsValid(g_ContextMenu) then g_ContextMenu:SetKeyboardInputEnabled(false) end
+end
+
 local function GetItems(page)
     local items = {}
 
@@ -188,7 +194,10 @@ local function Build()
     Menu.Style.ScrollBar(content)
     window.content = content
 
-    local all = AddButton(content, "All settings", function() Menu.OpenWindow() end, true)
+    local all = AddButton(content, "All settings", function()
+        ReleaseKeyboard()
+        Menu.OpenWindow()
+    end, true)
     all:Dock(TOP)
     all:SetTall(BUTTON)
 
@@ -255,6 +264,8 @@ local function InitWindow(_, frame)
     close.Paint = function(self, width, height)
         if self:IsHovered() then draw.RoundedBoxEx(6, 0, 0, width, height - 2, C.hover, false, true, false, false) end
     end
+
+    frame.OnRemove = ReleaseKeyboard
 
     local layout = frame.PerformLayout
     frame.PerformLayout = function(self, width, height)
