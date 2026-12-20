@@ -2,7 +2,7 @@
 
 Author: [RareIridium77](https://github.com/RareIridium77)  
 Version: see `Reforger.Version` in [reforger_init.lua](lua/autorun/reforger_init.lua)  
-Settings: `reforger_menu` in the console, spawn menu, tab Reforger, or the quick menu while C is held. Every page has presets, own ones are saved on your computer in `data/reforger/presets`  
+Settings: `reforger_menu` in the console, spawn menu, tab Reforger, or the icon Reforger in the context menu (C) for the main ones. Every page has presets, own ones are saved on your computer in `data/reforger/presets`  
 
 Reforger Base is a shared system for Garry's Mod addons under the [Reforger] tag.  
 Its main purpose is to provide a unified damage and logic framework for different vehicle systems, such as:

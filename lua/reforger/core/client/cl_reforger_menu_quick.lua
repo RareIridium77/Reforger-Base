@@ -10,26 +10,25 @@
 -------------------------------------------------------------------------]]
 
 --[[
-    Quick menu of Reforger: a panel on the right side of the screen while C (the context menu) is held
+    Quick menu of Reforger: the icon "Reforger" in the context menu (C), like other addons have
+    - The icon opens a small window with the main settings and buttons of every page
     - Pages fill it with def.quick of Menu.AddPage, a list of:
         { convar = "crew.enabled" }                    server setting after "reforger.", admins see it, superadmins change it
         { client = "cl_reforger.x" }                   own setting of the player, everyone sees it
         { text = "Kick all bots", command = "dev.x", arguments = { "1" } or a function that returns them }   admins only
-    - "All settings" opens the window
-    - cl_reforger.menu.quick 0 turns it off
+    - "All settings" opens the big window
 ]]
 
 local Menu = Reforger.Menu
 local Tools = Menu.Tools
 
-local WIDTH, MARGIN, PADDING = 270, 20, 10
-local ROW, BUTTON, TITLE, GAP = 28, 26, 30, 4
-local TOP_PART = 0.12 -- of the screen height, where the panel starts
+local WIDTH, HEADER, PADDING = 290, 30, 10
+local ROW, BUTTON, GAP = 28, 26, 4
+local MAX_HEIGHT = 0.8 -- of the screen height, more than that scrolls
 
 Menu.QuickWidgets = Menu.QuickWidgets or {} -- [name] = list of functions that show the value again
 
-local enabledCvar = Reforger.CreateConvar("menu.quick", "1", "Quick menu of Reforger while C is held. 1/0", 0, 1)
-local panel
+local window
 
 local function GetItems(page)
     local items = {}
@@ -146,22 +145,17 @@ local function AddButton(parent, text, onClick, isAccent)
     return button
 end
 
-local function AddTitle(parent)
+local function AddNote(parent, text)
     local C = Menu.Style.Colors
 
-    local title = vgui.Create("DPanel", parent)
-    title:Dock(TOP)
-    title:SetTall(TITLE)
-    title.Paint = function(_, _, height)
-        draw.SimpleText("REFORGER", "Reforger.Menu.Title", 0, height / 2, C.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    end
+    local label = vgui.Create("DLabel", parent)
+    label:Dock(TOP)
+    label:DockMargin(0, GAP * 2, 0, 0)
+    label:SetTall(20)
+    label:SetText(text)
+    Menu.Style.Label(label, C.dim, "Reforger.Menu.Small")
 
-    local all = AddButton(title, "All settings", function() Menu.OpenWindow() end, true)
-    all:Dock(RIGHT)
-    all:DockMargin(0, 2, 0, 2)
-    all:SetWide(100)
-
-    return TITLE
+    return 20 + GAP * 2
 end
 
 local function AddPageTitle(parent, text)
@@ -178,10 +172,9 @@ local function AddPageTitle(parent, text)
 end
 
 local function Build()
-    if IsValid(panel) then panel:Remove() end
     Menu.QuickWidgets = {}
-
-    if not enabledCvar:GetBool() or not IsValid(g_ContextMenu) then return end
+    if not IsValid(window) then return end
+    if IsValid(window.content) then window.content:Remove() end
 
     local blocks = {}
 
@@ -190,58 +183,96 @@ local function Build()
         if #items > 0 then table.insert(blocks, { page = page, items = items }) end
     end
 
-    local isLoading = Tools.IsAdmin() and Menu.State ~= "ready"
-    if #blocks == 0 and not Tools.IsAdmin() then return end
+    local content = vgui.Create("DScrollPanel", window)
+    content:Dock(FILL)
+    Menu.Style.ScrollBar(content)
+    window.content = content
 
-    local C = Menu.Style.Colors
+    local all = AddButton(content, "All settings", function() Menu.OpenWindow() end, true)
+    all:Dock(TOP)
+    all:SetTall(BUTTON)
 
-    panel = vgui.Create("DPanel", g_ContextMenu)
-    panel:SetWide(WIDTH)
-    panel:DockPadding(PADDING, PADDING, PADDING, PADDING)
-    panel.Paint = function(_, width, height)
-        draw.RoundedBox(6, 0, 0, width, height, C.back)
-        surface.SetDrawColor(C.accent)
-        surface.DrawRect(6, 0, width - 12, 2)
-    end
-
-    local height = PADDING * 2 + AddTitle(panel)
+    local height = BUTTON
 
     for _, block in ipairs(blocks) do
-        height = height + AddPageTitle(panel, block.page.title)
+        height = height + AddPageTitle(content, block.page.title)
 
         for _, item in ipairs(block.items) do
             if item.button then
-                local button = AddButton(panel, item.button.text or item.button.command, function() RunItem(item.button) end)
+                local button = AddButton(content, item.button.text or item.button.command, function() RunItem(item.button) end)
                 button:Dock(TOP)
                 button:DockMargin(0, GAP, 0, 0)
                 button:SetTall(BUTTON)
                 height = height + BUTTON + GAP
             else
-                height = height + AddSetting(panel, item)
+                height = height + AddSetting(content, item)
             end
         end
     end
 
-    if isLoading then height = height + AddPageTitle(panel, Menu.State == "timeout" and "No answer from the server" or "Loading...") end
+    if Tools.IsAdmin() and Menu.State ~= "ready" then
+        height = height + AddNote(content, Menu.State == "timeout" and "No answer from the server" or "Loading...")
+    elseif #blocks == 0 then
+        height = height + AddNote(content, "Server settings are for admins only")
+    end
 
-    panel:SetTall(height)
-    panel:SetPos(ScrW() - WIDTH - MARGIN, math.max(MARGIN, math.min(ScrH() * TOP_PART, ScrH() - height - MARGIN)))
+    window:SetTall(math.min(HEADER + PADDING * 2 + height, ScrH() * MAX_HEIGHT))
+end
+
+local function BuildSafely()
+    local isFine, message = pcall(Build)
+    if not isFine then ErrorNoHalt("[Reforger] Quick menu: " .. tostring(message) .. "\n") end
 end
 
 -- Values came from the server: the open quick menu is built again.
 function Menu.RefreshQuick()
-    if not IsValid(panel) or not IsValid(g_ContextMenu) or not g_ContextMenu:IsVisible() then return end
-    Build()
+    if IsValid(window) then BuildSafely() end
 end
 
-hook.Add("OnContextMenuOpen", "Reforger.Menu.Quick", function()
+-- The context menu makes the window, here it gets the look of Reforger and the content.
+local function InitWindow(_, frame)
+    local C = Menu.Style.Colors
+
+    window = frame
+    frame:SetTitle("")
+    frame:ShowCloseButton(false)
+    frame.btnMaxim:SetVisible(false)
+    frame.btnMinim:SetVisible(false)
+    frame:DockPadding(PADDING, HEADER + PADDING, PADDING, PADDING)
+    frame.Paint = function(_, width, height)
+        draw.RoundedBox(6, 0, 0, width, height, C.back)
+        draw.RoundedBoxEx(6, 0, 0, width, HEADER, C.side, true, true, false, false)
+        surface.SetDrawColor(C.accent)
+        surface.DrawRect(0, HEADER - 2, width, 2)
+        draw.SimpleText("REFORGER", "Reforger.Menu.Title", PADDING, HEADER / 2 - 1, C.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    end
+
+    local close = vgui.Create("DButton", frame)
+    close:SetText("×")
+    close:SetFont("Reforger.Menu.Header")
+    close:SetTextColor(C.text)
+    close.DoClick = function() frame:Close() end
+    close.Paint = function(self, width, height)
+        if self:IsHovered() then draw.RoundedBoxEx(6, 0, 0, width, height - 2, C.hover, false, true, false, false) end
+    end
+
+    local layout = frame.PerformLayout
+    frame.PerformLayout = function(self, width, height)
+        layout(self, width, height)
+        close:SetPos(width - HEADER - 4, 0)
+        close:SetSize(HEADER + 4, HEADER)
+    end
+
     if Menu.State ~= "ready" then Menu.Request() end
+    BuildSafely()
+    frame:Center()
+end
 
-    local isFine, message = pcall(Build)
-    if not isFine then ErrorNoHalt("[Reforger] Quick menu: " .. tostring(message) .. "\n") end
-end)
-
-hook.Add("OnContextMenuClose", "Reforger.Menu.Quick", function()
-    if IsValid(panel) then panel:Remove() end
-    Menu.QuickWidgets = {}
-end)
+list.Set("DesktopWindows", "ReforgerQuick", {
+    title = "Reforger",
+    icon = "icon64/tool.png",
+    width = WIDTH,
+    height = 200,
+    onewindow = true,
+    init = InitWindow,
+})

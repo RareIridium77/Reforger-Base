@@ -161,7 +161,7 @@ In-game settings of every Reforger addon: spawn menu (Q), tab **Reforger**.
   - Other convars of the prefixes are listed by themselves, in folding groups  
   - Settings and groups go in the order they are created in the code  
   - `sections = { { title, prefixes, groups, main } }` → Sections of the window, `main` ones are shown first, the rest after a click  
-  - `quick = { { convar = "crew.enabled" }, { text, command, arguments } }` → Quick menu on the right while C is held, `cl_reforger.menu.quick 0` turns it off  
+  - `quick = { { convar = "crew.enabled" }, { text, command, arguments } }` → Quick menu: the icon Reforger in the context menu (C) opens a small window with these  
 
 - **Widgets**
   - Checkbox when the limits are 0 and 1 and the help text has `1/0`  

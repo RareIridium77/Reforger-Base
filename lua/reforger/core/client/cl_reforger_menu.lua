@@ -756,7 +756,7 @@ end)
 
 hook.Add("PopulateToolMenu", "Reforger.Menu", function()
     spawnmenu.AddToolMenuOption(TAB, CATEGORY, "Reforger.Window", "Open settings", "", "", function(panel)
-        panel:Help("All settings are in one window. Console: reforger_menu. Main ones are also in the quick menu while C is held.")
+        panel:Help("All settings are in one window. Console: reforger_menu. Main ones are also in the context menu (C), icon Reforger.")
         AddButton(panel, "Open settings", function() Menu.OpenWindow() end)
 
         for _, page in ipairs(Menu.SortedPages()) do
