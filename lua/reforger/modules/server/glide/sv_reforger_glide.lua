@@ -95,6 +95,8 @@ local function Glide_ActivateFixator()
 end
 
 hook.Add("Reforger.Init", "Glide.InitPodFixer", function()
+    if not Glide then return end
+
     timer.Simple(5, function()
         Glide_ActivateFixator()
         Reforger.Log("Glide AIM Positioning fixed")

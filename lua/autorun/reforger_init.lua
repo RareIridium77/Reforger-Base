@@ -29,7 +29,6 @@
     * Reforger.VersionType → Release type ("beta")
 
     Networking:
-    * "Reforger.NotifyDisabled"  → Sent when framework is disabled server-side
     * "Reforger.InitializeEntity"→ Used to initialize entities
 
     Lifecycle:
@@ -51,8 +50,7 @@
     * Reforger.Reload → Resets framework and reloads loader
 
     Special Features:
-    * Automatic disabling if no LVS/Simfphys/Glide base found
-    * Broadcasts disabled status to clients via net message
+    * Lite mode if no LVS/Simfphys/Glide base found: Reforger.Lite, no vehicles, addons on foot still work
     * Provides developer log output and reload support
 ]]
 
@@ -67,14 +65,6 @@ Reforger.CreatedConvars = Reforger.CreatedConvars or {}
 
 if not Reforger.Init then include("reforger/core/shared/reforger_loader.lua")("reforger") end
 
-if CLIENT then
-    net.Receive("Reforger.NotifyDisabled", function()
-        Reforger.Disabled = true
-        chat.AddText(Color(255, 100, 100), "[Reforger] Framework disabled on server.")
-        print("[Reforger] Framework disabled on server.")
-    end)
-end
-
 local function EntityCreated(ent)
     if Reforger.Disabled then return end
     if not IsValid(ent) then return end
@@ -87,31 +77,13 @@ if CLIENT then return end
 
 if Reforger.Init then return end
 
-util.AddNetworkString("Reforger.NotifyDisabled")
 util.AddNetworkString("Reforger.InitializeEntity")
 
 local function InitPostEntity()
-    local noBases = not LVS and not simfphys and not Glide
-    if noBases then
-        Reforger.Log(Color(255, 155, 155), "[Reforger] No compatible vehicle base detected (LVS / Simfphys / Glide). Framework disabled.")
-
-        Reforger.Disabled = true -- the table stays, hooks of modules and other addons still use it
-
-        hook.Remove("OnEntityCreated", "Reforger.EntityHook")
-        hook.Remove("Think", "Reforger.GlobalThinkHook")
-        ErrorNoHalt("You have no installed LVS/Glide/Simfphys BASE. Addon disabled.")
-
-        -- Nobody is on the server yet, everyone is told when he joins.
-        hook.Add("PlayerInitialSpawn", "Reforger.NotifyDisabled", function(ply)
-            timer.Simple(1, function()
-                if not IsValid(ply) then return end
-
-                net.Start("Reforger.NotifyDisabled")
-                net.Send(ply)
-            end)
-        end)
-
-        return
+    -- Without vehicles there is nothing to damage, but the addons on foot (Stupid Bots) still need the framework.
+    Reforger.Lite = not LVS and not simfphys and not Glide
+    if Reforger.Lite then
+        Reforger.Log("No vehicle base (LVS / Simfphys / Glide): Lite mode, vehicle addons stay off.")
     end
 
     timer.Simple(5, function()

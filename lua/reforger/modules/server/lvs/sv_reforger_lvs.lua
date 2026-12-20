@@ -48,6 +48,8 @@ end
 local Bullets = {}
 
 hook.Add("Reforger.Init", "LVS_Reforger.ChangeBulletFire", function()
+    if not LVS then return end -- Glide or Simfphys only, or Lite
+
     local origFireBullet = LVS.FireBullet
 
     function LVS:FireBullet(data)
