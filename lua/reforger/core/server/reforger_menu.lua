@@ -132,6 +132,7 @@ function Menu.Collect()
                 v = convar:GetString(),
                 d = convar:GetDefault(),
                 h = convar:GetHelpText() or "",
+                o = Reforger.ConvarOrder and Reforger.ConvarOrder[name],
             }
 
             local min, max = convar:GetMin(), convar:GetMax()

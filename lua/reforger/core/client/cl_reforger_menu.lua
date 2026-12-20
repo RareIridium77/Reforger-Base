@@ -27,7 +27,7 @@ Reforger.Menu = Reforger.Menu or {}
 local Menu = Reforger.Menu
 
 Menu.Pages = Menu.Pages or {} -- [id] = page
-Menu.Values = Menu.Values or {} -- [name] = { name, value, default, help, min, max }, all strings but min and max
+Menu.Values = Menu.Values or {} -- [name] = { name, value, default, help, min, max, order }, all strings but min, max and order
 Menu.Pending = Menu.Pending or {} -- [name] = value, changed here and not sent yet
 Menu.State = Menu.State or "idle" -- idle, loading, ready, timeout
 Menu.NextRequest = Menu.NextRequest or 0
@@ -154,6 +154,8 @@ function Menu.AddPage(id, def)
     page.prefixes = prefixes
     page.build = isfunction(def.build) and def.build or nil
     page.sections = istable(def.sections) and def.sections or nil -- see cl_reforger_menu_window.lua
+    page.quick = istable(def.quick) and def.quick or nil -- see cl_reforger_menu_quick.lua
+    page.icon = isstring(def.icon) and def.icon or nil
     page.widgets = page.widgets or {}
     page.shown = page.shown or {}
     page.groups = page.groups or {}
@@ -174,6 +176,17 @@ function Menu.SortedPages()
     return list
 end
 
+-- Settings in the order of the code, an old server without the order gives them by name.
+function Menu.SortNames(names)
+    table.sort(names, function(a, b)
+        local orderA, orderB = Menu.Values[a].order, Menu.Values[b].order
+        if orderA ~= orderB then return orderA < orderB end
+        return a < b
+    end)
+
+    return names
+end
+
 function Menu.PageNames(page)
     local names = {}
 
@@ -181,9 +194,7 @@ function Menu.PageNames(page)
         if MatchPrefix(page.prefixes, ShortName(name)) then names[#names + 1] = name end
     end
 
-    table.sort(names)
-
-    return names
+    return Menu.SortNames(names)
 end
 
 -- Network -------------------------------------------------------------------
@@ -261,6 +272,7 @@ function Menu.Apply(name, force)
     end
 
     for _, update in ipairs(Menu.WindowWidgets and Menu.WindowWidgets[name] or {}) do update() end
+    for _, update in ipairs(Menu.QuickWidgets and Menu.QuickWidgets[name] or {}) do update() end
 end
 
 -- Value from the server. A value that is waiting to be sent wins, the server gets it soon anyway
@@ -292,6 +304,7 @@ function Menu.LoadData(data)
                 help = tostring(item.h or ""),
                 min = isnumber(item.a) and item.a or nil,
                 max = isnumber(item.b) and item.b or nil,
+                order = isnumber(item.o) and item.o or math.huge,
             }
         end
     end
@@ -622,11 +635,9 @@ local function AddAutomaticList(page, panel, names)
         end
     end
 
-    table.sort(titles)
-
+    -- Groups and settings in the order of the code: names are sorted already.
     for _, title in ipairs(titles) do
         local items = groups[title]
-        table.sort(items, function(a, b) return a.label < b.label end)
 
         local folded = page.folded[title]
         if folded == nil then folded = #titles >= FOLD_FROM end
@@ -718,6 +729,7 @@ function Menu.RebuildAll()
     end
 
     if Menu.RefreshWindow then Menu.RefreshWindow(true) end
+    if Menu.RefreshQuick then Menu.RefreshQuick() end
 end
 
 -- Called when a page is opened for the first time
@@ -744,7 +756,7 @@ end)
 
 hook.Add("PopulateToolMenu", "Reforger.Menu", function()
     spawnmenu.AddToolMenuOption(TAB, CATEGORY, "Reforger.Window", "Open settings", "", "", function(panel)
-        panel:Help("All settings are in one window. Console: reforger_menu")
+        panel:Help("All settings are in one window. Console: reforger_menu. Main ones are also in the quick menu while C is held.")
         AddButton(panel, "Open settings", function() Menu.OpenWindow() end)
 
         for _, page in ipairs(Menu.SortedPages()) do

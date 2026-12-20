@@ -39,6 +39,8 @@ local FCVAR_CLIENT = bit.bor(FCVAR_ARCHIVE, FCVAR_SERVER_CAN_EXECUTE)
 
 Reforger = Reforger or {}
 Reforger.CreatedConvars = Reforger.CreatedConvars or {}
+Reforger.ConvarOrder = Reforger.ConvarOrder or {} -- [full name] = number, the menu shows settings in the order of the code
+Reforger.ConvarCount = Reforger.ConvarCount or 0
 
 local cachedConvars = cachedConvars or {}
 
@@ -54,6 +56,14 @@ local function _cacheConvar(convar)
     end, "Reforger_"..fullname)
 end
 
+-- A reload keeps the first number, so the order does not change.
+local function RememberOrder(fullname)
+    if Reforger.ConvarOrder[fullname] then return end
+
+    Reforger.ConvarCount = Reforger.ConvarCount + 1
+    Reforger.ConvarOrder[fullname] = Reforger.ConvarCount
+end
+
 --// NOTE CLIENT Convars will created with "cl_reforger." prefix
 --// NOTE SERVER Convars will created with "reforger." prefix
 
@@ -66,6 +76,8 @@ function Reforger.CreateConvar(name, value, helptext, min, max)
 
     local prefix = SERVER and server_prefix or client_prefix
     local fullname = prefix .. name
+
+    RememberOrder(fullname)
 
     if Reforger.CreatedConvars[fullname] then
         return Reforger.CreatedConvars[fullname]

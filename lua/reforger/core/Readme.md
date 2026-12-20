@@ -154,11 +154,14 @@ In-game settings of every Reforger addon: spawn menu (Q), tab **Reforger**.
   - Only superadmins can change them  
 
 - **Pages**
-  - `Reforger.Menu.AddPage(id, { title, order, prefixes, build })` → One page per addon  
+  - `Reforger.Menu.AddPage(id, { title, order, icon, prefixes, build, sections, quick })` → One page per addon  
   - Page files live in `lua/reforger/modules/client/<addon>/`, core is loaded before them  
   - `prefixes` match whole parts of the name: `"crew"` is `reforger.crew` and `reforger.crew.*`, not `reforger.crewman`  
   - `build(panel, menu)` → Own controls above the list. `menu` has `Button`, `Convar`, `Section`, `Get`, `Refresh`  
   - Other convars of the prefixes are listed by themselves, in folding groups  
+  - Settings and groups go in the order they are created in the code  
+  - `sections = { { title, prefixes, groups, main } }` → Sections of the window, `main` ones are shown first, the rest after a click  
+  - `quick = { { convar = "crew.enabled" }, { text, command, arguments } }` → Quick menu on the right while C is held, `cl_reforger.menu.quick 0` turns it off  
 
 - **Widgets**
   - Checkbox when the limits are 0 and 1 and the help text has `1/0`  

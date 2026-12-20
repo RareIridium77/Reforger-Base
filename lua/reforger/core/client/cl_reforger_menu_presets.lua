@@ -229,7 +229,7 @@ function Menu.BuildPresets(page, panel)
     local form = vgui.Create("DForm", panel)
     form:SetLabel("Presets")
     form:Dock(TOP)
-    form:DockMargin(6, 6, 6, 0)
+    form:DockMargin(12, 10, 12, 0)
 
     local list = Menu.GetPresets(page)
     local active = Menu.GetActivePreset(page)
@@ -275,4 +275,9 @@ function Menu.BuildPresets(page, panel)
     AddButton(form, "Save current settings as...", function() AskName(page) end)
     deleteButton = AddButton(form, "Delete own preset", function() AskDelete(page, chosen) end)
     deleteButton:SetEnabled(chosen.isOwn == true and chosen.title ~= DEFAULT)
+
+    if Menu.Style then
+        Menu.Style.Card(form)
+        Menu.Style.Restyle(form)
+    end
 end
