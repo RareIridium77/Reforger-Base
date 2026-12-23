@@ -353,6 +353,9 @@ local function __weapon_aevents(weapon)
     local oattack = weapon.Attack
     local ofattack = weapon.FinishAttack
 
+    -- Doors and lights have the empty Attack of LVS. After the wrap below nobody can see that.
+    if weapon.ReforgerIsSwitch == nil then weapon.ReforgerIsSwitch = oattack == LVS.WEAPONS.DEFAULT.Attack end
+
     weapon.StartAttack = function(ent)
         if osattack then osattack(ent) end
         runhook("Reforger.LVS_WeaponStartAttack", weapon, ent)

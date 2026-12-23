@@ -402,7 +402,8 @@ local function HasIcon(weapon, names)
 end
 
 local function IsGun(weapon)
-    return weapon.UseableByAI ~= false and weapon.Attack ~= LVS.WEAPONS.DEFAULT.Attack and not HasIcon(weapon, NOT_GUNS)
+    local isSwitch = weapon.ReforgerIsSwitch or weapon.Attack == LVS.WEAPONS.DEFAULT.Attack
+    return weapon.UseableByAI ~= false and not isSwitch and not HasIcon(weapon, NOT_GUNS)
 end
 
 local function GetPower(weapon)
