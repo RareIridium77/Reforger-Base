@@ -426,6 +426,7 @@ function LVSVehicle.GetWeapons(vehicle, seat)
                 delay = weapon.Delay,
                 power = GetPower(weapon),
                 isMissile = HasIcon(weapon, MISSILES),
+                isOnRelease = weapon.ReforgerHasFinish == true and HasIcon(weapon, MISSILES),
                 isHot = weapon.Overheated == true
             })
         end

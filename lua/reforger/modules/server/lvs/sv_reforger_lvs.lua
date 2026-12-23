@@ -355,6 +355,7 @@ local function __weapon_aevents(weapon)
 
     -- Doors and lights have the empty Attack of LVS. After the wrap below nobody can see that.
     if weapon.ReforgerIsSwitch == nil then weapon.ReforgerIsSwitch = oattack == LVS.WEAPONS.DEFAULT.Attack end
+    if weapon.ReforgerHasFinish == nil then weapon.ReforgerHasFinish = ofattack ~= nil and ofattack ~= LVS.WEAPONS.DEFAULT.FinishAttack end
 
     weapon.StartAttack = function(ent)
         if osattack then osattack(ent) end
