@@ -64,6 +64,10 @@ local DEFAULTS = {
     LookAt = function(vehicle, ply, angles) return angles end, -- turns the view to world angles and keeps it until ReleaseKeys, returns the angles of CUserCmd
     PressFire = function(vehicle, ply, isPressed) end,
 
+    -- Stations that repair and rearm a vehicle when it touches them
+    GetServices = function(vehicle) return {} end, -- list of { ent, pos, isAir (high in the air, only for aircraft), hasRepair, hasAmmo }
+    NeedsAmmo = function(vehicle) return false end, -- the main gun of some seat is empty
+
     -- Teams, nil when the base has none
     GetPlayerTeam = function(ply) return nil end,
     SetPlayerTeam = function(ply, number) end,
@@ -80,11 +84,15 @@ function Vehicle.GetAdapter(vehicle)
     return Vehicle.Adapters[Reforger.GetVehicleBase(vehicle)]
 end
 
--- The vehicle itself, everything it ignores, its crew and their hitboxes.
+-- The vehicle itself, everything it ignores, stations it drives through, its crew and their hitboxes.
 function Vehicle.GetTraceFilter(vehicle)
     local adapter = Vehicle.GetAdapter(vehicle)
     local filter = adapter and table.Copy(adapter.GetIgnored(vehicle)) or {}
     table.insert(filter, vehicle)
+
+    for _, service in ipairs(adapter and adapter.GetServices(vehicle) or {}) do
+        if IsValid(service.ent) then table.insert(filter, service.ent) end
+    end
 
     for _, ply in ipairs(Reforger.Scanners.GetEveryone(vehicle)) do
         table.insert(filter, ply)

@@ -34,6 +34,9 @@ local CANNON_DELAY = 0.5 -- seconds between shots, slower guns are cannons and r
 local AUTOCANNONS = { "_ap", "flak" } -- icons of fast guns that go through thin armor
 local TANK_PARTS, TANK_FORCE = 6, 2000 -- armor parts and DSArmorIgnoreForce of tanks, armored cars have less
 local TOP_GUNNER_SECTOR = 35 -- degrees to both sides of the seat
+local LIMIT_ANGLE, LIMIT_STILL, LIMIT_TIME, LIMIT_PAUSE = 10, 2, 0.4, 1.5 -- degrees and seconds, see LearnLimits
+local SERVICES = { lvs_vehicle_repair = { hasRepair = true, hasAmmo = true }, lvs_vehicle_air_refil = { isAir = true, hasAmmo = true } }
+local SERVICES_TIME = 1 -- seconds
 local MIN_HULL_TURN = 10 -- degrees, smaller ones do not help when the target is too high or too low
 
 -- What LVS reads from the user command and not from its keys: the view, buttons of hovers and walkers.
@@ -466,8 +469,66 @@ local function GetAngleBetween(first, second)
     return math.deg(math.acos(math.Clamp(first:Dot(second), -1, 1)))
 end
 
+-- Guns of passengers have limits only in the code of their vehicle, LVS has no common place for them. A gun that shoots to another side
+-- than the gunner looks and does not turn any more is at its limit, so one burst into nowhere tells it for all vehicles of this class.
+local limits = {} -- [class .. seat .. weapon] = { minYaw, maxYaw, minPitch, maxPitch }, degrees in the vehicle, nil = not known
+local stuckGuns = setmetatable({}, { __mode = "k" }) -- [handler] = { id, yaw, pitch, since, last }
+
+local function GetLimitId(vehicle, handler, index)
+    return vehicle:GetClass() .. " " .. index .. " " .. handler:GetSelectedWeapon()
+end
+
+local function LearnLimits(bullet)
+    local ply = bullet.Attacker
+    local seat = IsValid(ply) and ply:IsPlayer() and ply:GetVehicle()
+    local vehicle = IsValid(seat) and seat:GetParent()
+    if not IsValid(vehicle) or not vehicle.LVS or not bullet.Dir then return end
+
+    local handler, index = GetWeaponHandler(vehicle, seat)
+    if not handler or index == 1 or HasTurret(vehicle, index) then return end
+
+    local shot = vehicle:WorldToLocalAngles(bullet.Dir:Angle())
+    local aim = vehicle:WorldToLocalAngles(handler:GetAimVector():Angle())
+    local yawLeft, pitchLeft = math.AngleDifference(aim.y, shot.y), math.AngleDifference(aim.p, shot.p)
+
+    if math.abs(yawLeft) < LIMIT_ANGLE and math.abs(pitchLeft) < LIMIT_ANGLE then
+        stuckGuns[handler] = nil
+        return
+    end
+
+    local id, now, stuck = GetLimitId(vehicle, handler, index), CurTime(), stuckGuns[handler]
+
+    if not stuck or stuck.id ~= id or now - stuck.last > LIMIT_PAUSE
+        or math.abs(math.AngleDifference(shot.y, stuck.yaw)) > LIMIT_STILL or math.abs(math.AngleDifference(shot.p, stuck.pitch)) > LIMIT_STILL then
+        stuckGuns[handler] = { id = id, yaw = shot.y, pitch = shot.p, since = now, last = now }
+        return
+    end
+
+    stuck.last = now
+    if now - stuck.since < LIMIT_TIME then return end
+
+    local limit = limits[id] or {}
+    limits[id] = limit
+
+    if yawLeft >= LIMIT_ANGLE then limit.maxYaw = shot.y elseif yawLeft <= -LIMIT_ANGLE then limit.minYaw = shot.y end
+    if pitchLeft >= LIMIT_ANGLE then limit.maxPitch = shot.p elseif pitchLeft <= -LIMIT_ANGLE then limit.minPitch = shot.p end
+end
+
+hook.Add("Reforger.LVS_BulletFired", "Reforger.LVS_LearnLimits", LearnLimits)
+
+-- Degrees from the known limits of the gun to the direction it needs, 0 inside of them.
+local function GetLimitError(vehicle, handler, index, angles)
+    local limit = limits[GetLimitId(vehicle, handler, index)]
+    if not limit then return 0 end
+
+    local wanted = vehicle:WorldToLocalAngles(angles)
+    local yaw, pitch = math.NormalizeAngle(wanted.y), math.NormalizeAngle(wanted.p)
+
+    return math.max(yaw - (limit.maxYaw or 180), (limit.minYaw or -180) - yaw, pitch - (limit.maxPitch or 180), (limit.minPitch or -180) - pitch, 0)
+end
+
 -- Degrees between the barrel and the direction it needs. Other guns shoot where the player looks, so they are always ready.
-local function GetGunError(vehicle, index, angles, hitPos)
+local function GetGunError(vehicle, handler, index, angles, hitPos)
     -- Pilots aim with the nose.
     if index == 1 and MOVEMENTS[vehicle:GetVehicleType()] == "air" then return GetAngleBetween(vehicle:GetAimVector(), angles:Forward()) end
 
@@ -476,7 +537,8 @@ local function GetGunError(vehicle, index, angles, hitPos)
         return muzzle and GetAngleBetween(muzzle.Ang:Forward(), (hitPos - muzzle.Pos):GetNormalized()) or 0
     end
 
-    if not HasTurret(vehicle, index) or vehicle.TurretFakeBarrel then return 0 end
+    if not HasTurret(vehicle, index) then return GetLimitError(vehicle, handler, index, angles) end
+    if vehicle.TurretFakeBarrel then return 0 end
 
     local wanted = vehicle:WorldToLocalAngles(angles)
     local pitch = math.AngleDifference(wanted.p, vehicle:GetTurretPitch())
@@ -536,7 +598,7 @@ function LVSVehicle.GetAim(vehicle, ply, pos, velocity)
     local higher = hasSight and target - physenv.GetGravity() * time ^ 2 or target
     local angles = ((vehicle.TurretBallisticsPredicted and target or higher) - eyePos):Angle()
 
-    return angles, GetGunError(vehicle, index, angles, higher), GetHullTurn(vehicle, seat, index, angles)
+    return angles, GetGunError(vehicle, handler, index, angles, higher), GetHullTurn(vehicle, seat, index, angles)
 end
 
 -- Eye angles are set relative to the seat. But with mouse aim and in some vehicles LVS takes them as world angles.
@@ -564,6 +626,54 @@ function LVSVehicle.PressFire(vehicle, ply, isPressed)
 
     ply:lvsSetInput("ZOOM", index ~= nil and HasSight(vehicle, index))
     ply:lvsSetInput("ATTACK", isPressed)
+end
+
+-- Stations
+
+local services, nextServices = {}, 0
+
+function LVSVehicle.GetServices(vehicle)
+    if CurTime() >= nextServices then
+        services, nextServices = {}, CurTime() + SERVICES_TIME
+
+        for class, kind in pairs(SERVICES) do
+            for _, ent in ipairs(ents.FindByClass(class)) do
+                table.insert(services, {
+                    ent = ent, pos = kind.isAir and ent:WorldSpaceCenter() or ent:GetPos(),
+                    isAir = kind.isAir or false, hasRepair = kind.hasRepair or false, hasAmmo = kind.hasAmmo or false
+                })
+            end
+        end
+    end
+
+    return services
+end
+
+-- The strongest guns of a seat are its main ones.
+local function IsMainEmpty(weapons)
+    local best, isEmpty = -1, false
+
+    for _, weapon in ipairs(weapons) do
+        if weapon.Ammo and weapon.Ammo > 0 and IsGun(weapon) then
+            local power, hasAmmo = GetPower(weapon), (weapon._CurAmmo or weapon.Ammo) > 0
+
+            if power > best then
+                best, isEmpty = power, not hasAmmo
+            elseif power == best and hasAmmo then
+                isEmpty = false
+            end
+        end
+    end
+
+    return isEmpty
+end
+
+function LVSVehicle.NeedsAmmo(vehicle)
+    for _, weapons in pairs(vehicle.WEAPONS or {}) do
+        if IsMainEmpty(weapons) then return true end
+    end
+
+    return false
 end
 
 -- Teams
