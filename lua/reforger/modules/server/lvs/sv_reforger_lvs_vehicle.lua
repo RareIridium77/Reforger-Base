@@ -154,6 +154,12 @@ function LVSVehicle.GetMovement(vehicle)
     return MOVEMENTS[vehicle:GetVehicleType()]
 end
 
+-- Hovers of LVS with GroundTraceHitWater stay over water, walkers do not have it.
+function LVSVehicle.CanFloat(vehicle)
+    local movement = LVSVehicle.GetMovement(vehicle)
+    return movement == "water" or movement == "hover" and vehicle.GroundTraceHitWater == true
+end
+
 -- Same trace as in lvs_base_powerboat, the engine pushes a boat only in water.
 local function IsBoatInWater(vehicle)
     local engine = vehicle:GetEngine()

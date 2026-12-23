@@ -48,6 +48,7 @@ local DEFAULTS = {
 
     -- Driving. controls: steer from -1 (left) to 1 (right), throttle, boost, brake, reverse, handbrake
     GetMovement = function(vehicle) return nil end, -- "ground", "hover" (over the ground without wheels, walkers too), "water" or "air", nil when the functions below can not drive it
+    CanFloat = function(vehicle) return false end, -- moves over water
     CanDrive = function(vehicle, ply) return false end,
     IsEngineOn = function(vehicle) return false end,
     CanTurnInPlace = function(vehicle) return false end,
