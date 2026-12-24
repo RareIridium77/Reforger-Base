@@ -22,7 +22,7 @@
 local Menu = Reforger.Menu
 local Tools = Menu.Tools
 
-local WIDTH, HEADER, PADDING = 290, 30, 10
+local WIDTH, HEADER, CLOSE, PADDING = 290, 60, 30, 10
 local ROW, BUTTON, GAP = 28, 26, 4
 local MAX_HEIGHT = 0.8 -- of the screen height, more than that scrolls
 
@@ -250,11 +250,10 @@ local function InitWindow(_, frame)
     frame:DockPadding(PADDING, HEADER + PADDING, PADDING, PADDING)
     frame.Paint = function(_, width, height)
         draw.RoundedBox(6, 0, 0, width, height, C.back)
-        draw.RoundedBoxEx(6, 0, 0, width, HEADER, C.side, true, true, false, false)
-        surface.SetDrawColor(C.accent)
-        surface.DrawRect(0, HEADER - 2, width, 2)
-        draw.SimpleText("REFORGER", "Reforger.Menu.Title", PADDING, HEADER / 2 - 1, C.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Menu.PaintBanner(width, HEADER)
     end
+
+    Menu.DragByBanner(frame, HEADER)
 
     local close = vgui.Create("DButton", frame)
     close:SetText("×")
@@ -262,7 +261,7 @@ local function InitWindow(_, frame)
     close:SetTextColor(C.text)
     close.DoClick = function() frame:Close() end
     close.Paint = function(self, width, height)
-        if self:IsHovered() then draw.RoundedBoxEx(6, 0, 0, width, height - 2, C.hover, false, true, false, false) end
+        if self:IsHovered() then draw.RoundedBoxEx(6, 0, 0, width, height, C.accent, false, true, false, false) end
     end
 
     frame.OnRemove = ReleaseKeyboard
@@ -270,8 +269,8 @@ local function InitWindow(_, frame)
     local layout = frame.PerformLayout
     frame.PerformLayout = function(self, width, height)
         layout(self, width, height)
-        close:SetPos(width - HEADER - 4, 0)
-        close:SetSize(HEADER + 4, HEADER)
+        close:SetPos(width - CLOSE, 0)
+        close:SetSize(CLOSE, CLOSE)
     end
 
     if Menu.State ~= "ready" then Menu.Request() end

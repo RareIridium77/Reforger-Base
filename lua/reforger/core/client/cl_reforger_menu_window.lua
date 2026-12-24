@@ -25,7 +25,7 @@ local Menu = Reforger.Menu
 local Tools = Menu.Tools
 
 local WIDTH, HEIGHT = 1000, 660
-local SIDE_WIDTH, HEADER = 230, 40
+local SIDE_WIDTH, HEADER, CLOSE = 230, 96, 40
 local LABEL_PART, CONTROL_WIDTH = 0.5, 260
 local ROW, RESET_WIDTH = 30, 24
 local PAGE_ROW, SECTION_ROW = 36, 28
@@ -623,13 +623,10 @@ local function AddFrame()
     frame:DockPadding(0, HEADER, 0, 0)
     frame.Paint = function(_, width, height)
         draw.RoundedBox(6, 0, 0, width, height, C.back)
-        draw.RoundedBoxEx(6, 0, 0, width, HEADER, C.side, true, true, false, false)
-        surface.SetDrawColor(C.accent)
-        surface.DrawRect(0, HEADER - 2, width, 2)
-        draw.SimpleText("REFORGER", "Reforger.Menu.Title", 16, HEADER / 2 - 1, C.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        surface.SetFont("Reforger.Menu.Title")
-        draw.SimpleText("settings", "Reforger.Menu.Text", 16 + surface.GetTextSize("REFORGER") + 8, HEADER / 2, C.dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Menu.PaintBanner(width, HEADER, "SETTINGS")
     end
+
+    Menu.DragByBanner(frame, HEADER)
 
     local close = vgui.Create("DButton", frame)
     close:SetText("×")
@@ -637,14 +634,14 @@ local function AddFrame()
     close:SetTextColor(C.text)
     close.DoClick = function() frame:Close() end
     close.Paint = function(self, width, height)
-        if self:IsHovered() then draw.RoundedBoxEx(6, 0, 0, width, height - 2, C.hover, false, true, false, false) end
+        if self:IsHovered() then draw.RoundedBoxEx(6, 0, 0, width, height, C.accent, false, true, false, false) end
     end
 
     local layout = frame.PerformLayout
     frame.PerformLayout = function(self, width, height)
         layout(self, width, height)
-        close:SetPos(width - HEADER - 4, 0)
-        close:SetSize(HEADER + 4, HEADER)
+        close:SetPos(width - CLOSE, 0)
+        close:SetSize(CLOSE, CLOSE)
     end
 
     return frame

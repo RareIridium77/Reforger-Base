@@ -10,7 +10,7 @@
 -------------------------------------------------------------------------]]
 
 --[[
-    Look of the Reforger menu: dark panels with one accent color
+    Look of the Reforger menu: dark maroon panels with one dusty red accent, like the icon of Damage Reworked
     - Used by the window (cl_reforger_menu_window.lua) and the quick menu (cl_reforger_menu_quick.lua)
     - Restyle(panel) dresses what pages build themselves with usual Derma panels
 ]]
@@ -21,28 +21,33 @@ local Style = {}
 Menu.Style = Style
 
 local C = {
-    back = Color(22, 24, 28),
-    side = Color(28, 31, 36),
-    card = Color(36, 39, 45),
-    field = Color(26, 28, 33),
-    hover = Color(46, 50, 58),
-    line = Color(60, 65, 74),
-    text = Color(226, 229, 233),
-    dim = Color(140, 147, 158),
-    accent = Color(235, 145, 45),
-    accentLight = Color(250, 175, 95),
-    accentSoft = Color(235, 145, 45, 35),
-    dark = Color(20, 20, 20),
+    back = Color(26, 14, 16),
+    side = Color(20, 10, 12),
+    card = Color(39, 21, 24),
+    field = Color(18, 8, 9),
+    hover = Color(58, 32, 36),
+    line = Color(87, 50, 56),
+    text = Color(244, 238, 238),
+    dim = Color(184, 154, 157),
+    accent = Color(184, 90, 95),
+    accentLight = Color(212, 122, 127),
+    accentSoft = Color(184, 90, 95, 75),
+    dark = Color(20, 8, 10),
+    skyTop = Color(42, 26, 27),
+    skyBottom = Color(165, 87, 91),
+    ground = Color(11, 5, 6),
     none = Color(0, 0, 0, 0),
 }
 Style.Colors = C
 
 local SWITCH_WIDTH, SWITCH_HEIGHT = 34, 18
 local SWITCH_SPEED = 14
-local DARK_SUM = 200 -- labels darker than this were made for a light background
+local DARK_SUM = 300 -- labels darker than this were made for a light background, dark red notes too
 
-surface.CreateFont("Reforger.Menu.Title", { font = "Roboto", size = 20, weight = 800, extended = true })
-surface.CreateFont("Reforger.Menu.Header", { font = "Roboto", size = 17, weight = 700, extended = true })
+-- "Roboto Cn" is Roboto Condensed, it comes with the game.
+surface.CreateFont("Reforger.Menu.Banner", { font = "Roboto Cn", size = 36, weight = 700, extended = true })
+surface.CreateFont("Reforger.Menu.Title", { font = "Roboto Cn", size = 23, weight = 700, extended = true })
+surface.CreateFont("Reforger.Menu.Header", { font = "Roboto Cn", size = 19, weight = 700, extended = true })
 surface.CreateFont("Reforger.Menu.Text", { font = "Roboto", size = 15, weight = 500, extended = true })
 surface.CreateFont("Reforger.Menu.Bold", { font = "Roboto", size = 15, weight = 800, extended = true })
 surface.CreateFont("Reforger.Menu.Small", { font = "Roboto", size = 13, weight = 500, extended = true })

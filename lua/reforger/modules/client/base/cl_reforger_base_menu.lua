@@ -22,6 +22,7 @@ local SECTIONS = {
     { title = "Engines", prefixes = { "engine" } },
     { title = "Seats and headshots", prefixes = { "pod" },
         main = { "pod.damage.direct", "pod.damage.traced", "pod.damage.armored", "pod.bounds.scale" } },
+    { title = "Memory of scripts", prefixes = { "garbage" } },
     { title = "Updates", prefixes = { "update" } },
 }
 
@@ -32,6 +33,6 @@ Reforger.Menu.AddPage("base", {
     sections = SECTIONS,
     prefixes = {
         "damage.small", "damage.force", "damage.parts", "damage.ray", "damage.collision",
-        "fire", "collision", "rotor", "engine", "pod", "update",
+        "fire", "collision", "rotor", "engine", "pod", "garbage", "update",
     },
 })
