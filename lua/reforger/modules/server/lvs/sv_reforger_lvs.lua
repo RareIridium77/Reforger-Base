@@ -59,7 +59,8 @@ hook.Add("Reforger.Init", "LVS_Reforger.ChangeBulletFire", function()
         local maxTime = 0
 
         for idx, b in pairs(LVS._ActiveBullets) do
-            if istable(b) and b.StartTime and b.StartTime > maxTime then
+            -- the new one is the only bullet not changed yet, StartTime alone mixes up bullets of one tick
+            if istable(b) and not b.ReforgerChanged and b.StartTime and b.StartTime > maxTime then
                 maxTime = b.StartTime
                 maxIndex = idx
             end
@@ -164,13 +165,20 @@ function Projectiles.IsProjectile( ent )
     return ent.lvsProjectile or ent.SWBombV3 or ent.IsRocket
 end
 
-// NOTE CURRENTLY SUPPORTS ONLY LVS BOMBS
+-- Packs make their own classes from the ones of LVS
+local function IsKindOf(ent, class)
+    local entClass = ent:GetClass()
+    return entClass == class or scripted_ents.IsBasedOn(entClass, class)
+end
+
+// NOTE SUPPORTS LVS BOMBS, CLASSES BASED ON THEM AND SW BOMBS
 function Projectiles.IsBomb(ent)
-    return Projectiles.IsProjectile(ent) and ent:GetClass() == "lvs_bomb" or (ent.SWBombV3 and not ent.IsRocket)
+    if not Projectiles.IsProjectile(ent) or ent.IsRocket then return false end
+    return ent.SWBombV3 or IsKindOf(ent, "lvs_bomb")
 end
 
 function Projectiles.IsMissile(ent)
-    return Projectiles.IsProjectile(ent) and (ent:GetClass() == "lvs_missile" or ent.IsRocket)
+    return Projectiles.IsProjectile(ent) and (ent.IsRocket or IsKindOf(ent, "lvs_missile"))
 end
 
 --- [ LVS_BOMB ] ---
@@ -243,15 +251,23 @@ local function __missile_active(missile)
         runhook("Reforger.LVS_ProjectileActivated", missile, missilestr)
     end
 
-    if missile.Enable then
-        local olaunch = missile.Enable
+    local method = missile.Enable and "Enable" or missile.Launch and "Launch"
 
-        missile.Enable = function(self)
-            if olaunch then olaunch(self) end
-            doAct()
-        end
-    else
+    if not method then
+        -- it has just been created and has no position yet
+        timer.Simple(0, function()
+            if IsValid(missile) then doAct() end
+        end)
+
+        return
+    end
+
+    local olaunch = missile[method]
+
+    missile[method] = function(self, ...)
+        local result = olaunch(self, ...)
         doAct()
+        return result
     end
 end
 
