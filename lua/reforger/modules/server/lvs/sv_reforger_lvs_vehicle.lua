@@ -401,7 +401,7 @@ end
 
 -- Switches like "turret off", doors and lights are weapons too, they have no own Attack.
 local function HasIcon(weapon, names)
-    local icon = type(weapon.Icon) == "IMaterial" and weapon.Icon:GetName() or ""
+    local icon = Reforger.GetIconName(weapon.Icon)
 
     for _, name in ipairs(names) do
         if string.find(icon, name, 1, true) then return true end
@@ -462,14 +462,47 @@ local function GetEyePos(vehicle, seat, handler, index)
     return handler:GetPos()
 end
 
--- Seats are low in the hull, so turrets without an own sight look from the roof.
+-- LVS has no common place for muzzles, the bullets tell where the gun is.
+local MUZZLE_TURN = 10 -- degrees the turret may turn, then the place of the last shot is not the muzzle any more
+local MUZZLE_PART = 0.1 -- of a new shot in the known height
+local muzzleHeights = {} -- [class .. seat] = units over the origin of the vehicle
+local muzzles = setmetatable({}, { __mode = "k" }) -- [seat] = { pos, yaw } of the last shot in the vehicle
+
+local function LearnMuzzle(bullet)
+    local ply = bullet.Attacker
+    local seat = IsValid(ply) and ply:IsPlayer() and ply:GetVehicle()
+    local vehicle = IsValid(seat) and seat:GetParent()
+    if not IsValid(vehicle) or not vehicle.LVS or not bullet.Src then return end
+
+    local handler, index = GetWeaponHandler(vehicle, seat)
+    if not handler or not HasTurret(vehicle, index) then return end
+
+    local id = vehicle:GetClass() .. " " .. index
+    local pos = vehicle:WorldToLocal(bullet.Src)
+    local height = pos.z
+
+    if vehicle.GetTurretYaw then muzzles[seat] = { pos = pos, yaw = vehicle:GetTurretYaw() } end
+
+    -- The barrel goes up and down, so the middle of many shots.
+    muzzleHeights[id] = Lerp(MUZZLE_PART, muzzleHeights[id] or height, height)
+end
+
+hook.Add("Reforger.LVS_BulletFired", "Reforger.LVS_LearnMuzzle", LearnMuzzle)
+
+-- Seats are low in the hull, so turrets without an own sight look from the muzzle, or from the roof when it is not known yet.
+-- From the roof the gunner sees over a wall that his bullets hit.
 function LVSVehicle.GetEyePos(vehicle, ply)
     local handler, index = GetWeaponHandler(vehicle, ply:GetVehicle())
     if not handler or not HasTurret(vehicle, index) then return ply:GetShootPos() end
     if HasSight(vehicle, index) then return (vehicle:GetTurretViewOrigin()) end
 
+    local muzzle = muzzles[ply:GetVehicle()]
+    if muzzle and math.abs(math.AngleDifference(vehicle:GetTurretYaw(), muzzle.yaw)) < MUZZLE_TURN then return vehicle:LocalToWorld(muzzle.pos) end
+
     local center = vehicle:OBBCenter()
-    return vehicle:LocalToWorld(Vector(center.x, center.y, vehicle:OBBMaxs().z))
+    local height = muzzleHeights[vehicle:GetClass() .. " " .. index] or vehicle:OBBMaxs().z
+
+    return vehicle:LocalToWorld(Vector(center.x, center.y, height))
 end
 
 local function GetAngleBetween(first, second)
