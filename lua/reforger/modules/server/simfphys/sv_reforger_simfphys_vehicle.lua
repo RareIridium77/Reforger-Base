@@ -334,4 +334,30 @@ function SimfphysVehicle.PressFire(vehicle, ply, isPressed)
     end
 end
 
+-- Spawning
+
+local SPAWN_LIFT = Vector(0, 0, 25) -- same as in the spawn menu of Simfphys
+
+-- The spawn menu puts vehicles sideways to the player, here the nose looks along ang.
+function SimfphysVehicle.Create(class, pos, ang)
+    local data = list.GetForEdit("simfphys_vehicles")[class]
+    if not data or not simfphys or not simfphys.SpawnVehicleSimple or not file.Exists(data.Model, "GAME") then return end
+
+    local yaw = ang.y - 90 + (data.SpawnAngleOffset or 0)
+    local vehicle = simfphys.SpawnVehicleSimple(class, pos + SPAWN_LIFT + (data.SpawnOffset or vector_origin), Angle(0, yaw, 0))
+    if IsValid(vehicle) then return vehicle end
+end
+
+-- Guns are known only on a spawned vehicle, so tanks are told apart by their armor here.
+function SimfphysVehicle.GetSpawnable()
+    local spawnable = {}
+
+    for class, data in pairs(list.GetForEdit("simfphys_vehicles")) do
+        local isArmored = data.Members and data.Members.IsArmored
+        table.insert(spawnable, { class = class, name = data.Name or class, kind = isArmored and "armored" or "car" })
+    end
+
+    return spawnable
+end
+
 Reforger.Vehicle.AddAdapter(Reforger.VehicleBases.Simfphys, SimfphysVehicle)

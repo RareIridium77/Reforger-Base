@@ -451,4 +451,41 @@ function GlideVehicle.PressFire(vehicle, ply, isPressed)
     if ply:GetVehicle() == GlideVehicle.GetDriverSeat(vehicle) then SetAction(vehicle, "attack", isPressed) end
 end
 
+-- Spawning
+
+-- Glide.VehicleFactory wants a player, so the same is done here. It takes only classes with an own category.
+local function IsGlideClass(class)
+    local stored = scripted_ents.GetStored(class)
+    return Glide ~= nil and stored ~= nil and isstring(stored.t.GlideCategory)
+end
+
+-- Models of Glide look along X, SpawnAngleOffset of the spawn menu only puts them sideways to the player.
+function GlideVehicle.Create(class, pos, ang)
+    if not IsGlideClass(class) then return end
+
+    local vehicle = ents.Create(class)
+    if not IsValid(vehicle) then return end
+
+    vehicle:SetPos(pos + (vehicle.SpawnPositionOffset or Vector(0, 0, 10)))
+    vehicle:SetAngles(Angle(0, ang.y, 0))
+    vehicle:Spawn()
+    vehicle:Activate()
+
+    return vehicle
+end
+
+function GlideVehicle.GetSpawnable()
+    local spawnable = {}
+
+    for class in pairs(scripted_ents.GetList()) do
+        if IsGlideClass(class) then
+            local data = TYPES[scripted_ents.GetMember(class, "VehicleType")] or {}
+            local name = scripted_ents.GetMember(class, "PrintName") or class
+            table.insert(spawnable, { class = class, name = name, kind = data.kind or "undefined" })
+        end
+    end
+
+    return spawnable
+end
+
 Reforger.Vehicle.AddAdapter(Reforger.VehicleBases.Glide, GlideVehicle)

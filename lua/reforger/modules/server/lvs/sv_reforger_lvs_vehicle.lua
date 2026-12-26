@@ -702,4 +702,48 @@ function LVSVehicle.SetVehicleTeam(vehicle, number)
     if vehicle:GetAITEAM() ~= number then vehicle:SetAITEAM(number) end
 end
 
+-- Spawning
+
+local function IsLVSClass(class)
+    return LVS ~= nil and scripted_ents.IsBasedOn(class, "lvs_base")
+end
+
+-- Same offsets as in ENT:SpawnFunction. ForwardAngle: models of LVS may look to any side.
+function LVSVehicle.Create(class, pos, ang)
+    if not IsLVSClass(class) then return end
+
+    local vehicle = ents.Create(class)
+    if not IsValid(vehicle) then return end
+
+    local forward = vehicle.ForwardAngle or angle_zero
+    vehicle:SetPos(pos + vector_up * (vehicle.SpawnNormalOffset or 0))
+    vehicle:SetAngles(Angle(0, ang.y - forward.y, 0))
+    vehicle:Spawn()
+    vehicle:Activate()
+
+    return vehicle
+end
+
+-- GetVehicleType of LVS returns a constant, so it is asked without an entity.
+local function GetClassKind(class)
+    local getKind = scripted_ents.GetMember(class, "GetVehicleType")
+    if not getKind then return "undefined" end
+
+    local isFine, kind = pcall(getKind, scripted_ents.GetStored(class).t)
+    return isFine and kind or "undefined"
+end
+
+function LVSVehicle.GetSpawnable()
+    local spawnable = {}
+
+    for class in pairs(scripted_ents.GetList()) do
+        if IsLVSClass(class) and scripted_ents.GetMember(class, "Spawnable") then
+            local name = scripted_ents.GetMember(class, "PrintName") or class
+            table.insert(spawnable, { class = class, name = name, kind = GetClassKind(class) })
+        end
+    end
+
+    return spawnable
+end
+
 Reforger.Vehicle.AddAdapter(Reforger.VehicleBases.LVS, LVSVehicle)

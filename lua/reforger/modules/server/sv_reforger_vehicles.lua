@@ -74,6 +74,10 @@ local DEFAULTS = {
     SetPlayerTeam = function(ply, number) end,
     GetVehicleTeam = function(vehicle) return nil end,
     SetVehicleTeam = function(vehicle, number) end,
+
+    -- Spawning
+    Create = function(class, pos, ang) return nil end, -- pos on the ground, ang where the nose looks, nil when the base does not know the class
+    GetSpawnable = function() return {} end, -- list of { class, name, kind } of all this base can spawn, kind as in GetKind
 }
 
 function Vehicle.AddAdapter(name, adapter)
@@ -83,6 +87,25 @@ end
 function Vehicle.GetAdapter(vehicle)
     if Reforger.Disabled or not IsValid(vehicle) then return nil end
     return Vehicle.Adapters[Reforger.GetVehicleBase(vehicle)]
+end
+
+-- Spawns a vehicle of any base, nil when no base knows the class.
+function Vehicle.Create(class, pos, ang)
+    if Reforger.Disabled then return nil end
+
+    for _, adapter in pairs(Vehicle.Adapters) do
+        local vehicle = adapter.Create(class, pos, ang)
+        if IsValid(vehicle) then return vehicle end
+    end
+end
+
+-- Everything that every base can spawn.
+function Vehicle.GetSpawnable()
+    local spawnable = {}
+
+    for _, adapter in pairs(Vehicle.Adapters) do table.Add(spawnable, adapter.GetSpawnable()) end
+
+    return spawnable
 end
 
 -- The vehicle itself, everything it ignores, stations it drives through, its crew and their hitboxes.
