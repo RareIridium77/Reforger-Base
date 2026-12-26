@@ -35,6 +35,7 @@ local AUTOCANNONS = { "_ap", "flak" } -- icons of fast guns that go through thin
 local TANK_PARTS, TANK_FORCE = 6, 2000 -- armor parts and DSArmorIgnoreForce of tanks, armored cars have less
 local TOP_GUNNER_SECTOR = 35 -- degrees to both sides of the seat
 local LIMIT_ANGLE, LIMIT_STILL, LIMIT_TIME, LIMIT_PAUSE = 10, 2, 0.4, 1.5 -- degrees and seconds, see LearnLimits
+local LIMIT_FAR, LIMIT_FAR_ANGLE = 2500, 2 -- units and degrees, the gun is beside the eyes, so only at far places a small angle is a limit
 local SERVICES = { lvs_vehicle_repair = { hasRepair = true, hasAmmo = true }, lvs_vehicle_air_refil = { isAir = true, hasAmmo = true } }
 local SERVICES_TIME = 1 -- seconds
 local MIN_HULL_TURN = 10 -- degrees, smaller ones do not help when the target is too high or too low
@@ -489,15 +490,15 @@ end
 
 hook.Add("Reforger.LVS_BulletFired", "Reforger.LVS_LearnMuzzle", LearnMuzzle)
 
--- Seats are low in the hull, so turrets without an own sight look from the muzzle, or from the roof when it is not known yet.
--- From the roof the gunner sees over a wall that his bullets hit.
+-- Seats are low in the hull, so turrets look from the muzzle. Until it is known from the sight, or from the roof without one.
+-- From there the gunner sees over a wall that his bullets hit.
 function LVSVehicle.GetEyePos(vehicle, ply)
     local handler, index = GetWeaponHandler(vehicle, ply:GetVehicle())
     if not handler or not HasTurret(vehicle, index) then return ply:GetShootPos() end
-    if HasSight(vehicle, index) then return (vehicle:GetTurretViewOrigin()) end
 
     local muzzle = muzzles[ply:GetVehicle()]
     if muzzle and math.abs(math.AngleDifference(vehicle:GetTurretYaw(), muzzle.yaw)) < MUZZLE_TURN then return vehicle:LocalToWorld(muzzle.pos) end
+    if HasSight(vehicle, index) then return (vehicle:GetTurretViewOrigin()) end
 
     local center = vehicle:OBBCenter()
     local height = muzzleHeights[vehicle:GetClass() .. " " .. index] or vehicle:OBBMaxs().z
@@ -518,6 +519,11 @@ local function GetLimitId(vehicle, handler, index)
     return vehicle:GetClass() .. " " .. index .. " " .. handler:GetSelectedWeapon()
 end
 
+local function GetLimitAngle(vehicle, handler, start)
+    local tr = util.TraceLine({ start = start, endpos = start + handler:GetAimVector() * LIMIT_FAR, filter = vehicle:GetCrosshairFilterEnts(), mask = MASK_SHOT })
+    return tr.Hit and LIMIT_ANGLE or LIMIT_FAR_ANGLE
+end
+
 local function LearnLimits(bullet)
     local ply = bullet.Attacker
     local seat = IsValid(ply) and ply:IsPlayer() and ply:GetVehicle()
@@ -531,7 +537,9 @@ local function LearnLimits(bullet)
     local aim = vehicle:WorldToLocalAngles(handler:GetAimVector():Angle())
     local yawLeft, pitchLeft = math.AngleDifference(aim.y, shot.y), math.AngleDifference(aim.p, shot.p)
 
-    if math.abs(yawLeft) < LIMIT_ANGLE and math.abs(pitchLeft) < LIMIT_ANGLE then
+    local angle = GetLimitAngle(vehicle, handler, bullet.Src)
+
+    if math.abs(yawLeft) < angle and math.abs(pitchLeft) < angle then
         stuckGuns[handler] = nil
         return
     end
@@ -550,8 +558,8 @@ local function LearnLimits(bullet)
     local limit = limits[id] or {}
     limits[id] = limit
 
-    if yawLeft >= LIMIT_ANGLE then limit.maxYaw = shot.y elseif yawLeft <= -LIMIT_ANGLE then limit.minYaw = shot.y end
-    if pitchLeft >= LIMIT_ANGLE then limit.maxPitch = shot.p elseif pitchLeft <= -LIMIT_ANGLE then limit.minPitch = shot.p end
+    if yawLeft >= angle then limit.maxYaw = shot.y elseif yawLeft <= -angle then limit.minYaw = shot.y end
+    if pitchLeft >= angle then limit.maxPitch = shot.p elseif pitchLeft <= -angle then limit.minPitch = shot.p end
 end
 
 hook.Add("Reforger.LVS_BulletFired", "Reforger.LVS_LearnLimits", LearnLimits)
