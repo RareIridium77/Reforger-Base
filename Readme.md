@@ -33,8 +33,10 @@ Each core system, module, and entity includes inline documentation for developer
 
 ## Addons
 - [Reforger-Damage-Reworked](https://github.com/RareIridium77/Reforger-Damage-Reworked): vehicle damage
-- [Reforger-Stupid-Bots](https://github.com/RareIridium77/Reforger-Stupid-Bots): bots for testing
-- [Reforger-Enhanced-Effects](https://github.com/RareIridium77/Reforger-Enhanced-Effects): sounds and effects, WIP
+- [Reforger-Factions](https://github.com/RareIridium77/Reforger-Factions): sides, classes, flags, spawn points and vehicle places
+- [Reforger-Stupid-Bots](https://github.com/RareIridium77/Reforger-Stupid-Bots): player bots that fight in squads and use vehicles, needs Reforger-Factions
+- [Reforger-Effects](https://github.com/RareIridium77/Reforger-Effects): distant sounds of vehicles and weapons, WIP
+- [Reforger-Battle-Watch](https://github.com/RareIridium77/Reforger-Battle-Watch): map of the battle in the browser, needs Reforger-Stupid-Bots
 
 ---
 
