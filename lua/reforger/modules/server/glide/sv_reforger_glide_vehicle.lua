@@ -13,11 +13,11 @@
 
 local GlideVehicle = {}
 
-local TYPES = { -- same numbers as Glide.VEHICLE_TYPE. TODO: planes
+local TYPES = { -- same numbers as Glide.VEHICLE_TYPE
     [1] = { kind = "car", movement = "ground" },
     [2] = { kind = "bike", movement = "ground" },
     [3] = { kind = "helicopter", movement = "air" },
-    [4] = { kind = "plane" },
+    [4] = { kind = "plane", movement = "air" },
     [5] = { kind = "tank", movement = "ground" },
     [6] = { kind = "boat", movement = "water" }
 }
@@ -28,6 +28,8 @@ local REVERSE_SPEED = 100 -- units/s, the brake of slower vehicles drives them b
 local ENGINE_INTERVAL = 1 -- seconds between attempts to start the engine
 local HELI_TILT = 25 -- degrees, the most a helicopter leans to speed up or to brake
 local HELI_SOFTNESS = 20 -- degrees of error for the full input
+local PLANE_BANK, PLANE_BANK_RATE = 65, 1.5 -- degrees, the most a plane leans in a turn and how much for every degree of turn
+local PLANE_ROLL_SOFTNESS, PLANE_PITCH_SOFTNESS, PLANE_YAW_SOFTNESS = 30, 12, 15 -- degrees of error for the full input
 local SHELL_SPEED, SHELL_GRAVITY = 10000, 700 -- same as in glide_projectile
 local MISSILE_SPEED = 3000 -- units/s, they start slow and reach 4000
 local MISSILES = { missile_launcher = true, homing_launcher = true, barrage_missiles = true } -- classes of weapons
@@ -210,7 +212,7 @@ function GlideVehicle.CanDrive(vehicle, ply)
 
     local movement = GetType(vehicle).movement
     if movement == "water" then return vehicle:GetWaterState() > 0 end
-    if movement == "air" and vehicle:GetOutOfControl() then return false end
+    if vehicle.GetOutOfControl and vehicle:GetOutOfControl() then return false end -- only helicopters have it
 
     return vehicle.IsAmphibious == true or vehicle:WaterLevel() < 3
 end
@@ -282,6 +284,38 @@ function GlideVehicle.Fly(vehicle, ply, velocity, yaw, nosePitch)
     vehicle:SetInputFloat(DRIVER, "roll", GetTiltInput(params, params.rollForce, roll, angles.r, turning.x))
     vehicle:SetInputFloat(DRIVER, "yaw", math.Clamp(yawInput, -1, 1))
     vehicle:SetInputFloat(DRIVER, "throttle", math.Clamp(missing.z / 50, -1, 1))
+    vehicle:AwakePhysics()
+end
+
+function GlideVehicle.GetLiftSpeed(vehicle)
+    if GetType(vehicle).kind ~= "plane" or not vehicle.PlaneParams then return end
+
+    return vehicle.PlaneParams.liftSpeed
+end
+
+function GlideVehicle.FlyPlane(vehicle, ply, yaw, pitch, isRolling)
+    StartEngine(vehicle, ply)
+
+    local body = vehicle:GetPhysicsObject()
+    if not IsValid(body) then return end
+
+    local angles = vehicle:GetAngles()
+    local turning = body:GetAngleVelocity()
+    local wanted = vehicle:WorldToLocal(vehicle:GetPos() + Angle(pitch, yaw, 0):Forward() * 1000)
+    local yawError = math.deg(math.atan2(-wanted.y, wanted.x)) -- plus is right
+    local pitchError = math.deg(math.atan2(-wanted.z, math.max(wanted.x, 1))) -- plus is down
+
+    local bank = math.Clamp(-math.AngleDifference(yaw, angles.y) * PLANE_BANK_RATE, -PLANE_BANK, PLANE_BANK)
+    local roll = isRolling and 0 or bank
+    local rollInput = math.Clamp((math.AngleDifference(roll, angles.r) - turning.x * 0.4) / PLANE_ROLL_SOFTNESS, -1, 1)
+    local pitchInput = math.Clamp((pitchError - turning.y * 0.3) / PLANE_PITCH_SOFTNESS, -1, 1)
+    local yawInput = math.Clamp((yawError + turning.z * 0.3) / PLANE_YAW_SOFTNESS, -1, 1)
+    if isRolling and pitch == 0 then pitchInput = 0 end -- the nose stays down until there is speed
+
+    vehicle:SetInputFloat(DRIVER, "pitch", pitchInput)
+    vehicle:SetInputFloat(DRIVER, "roll", rollInput)
+    vehicle:SetInputFloat(DRIVER, "yaw", yawInput)
+    vehicle:SetInputFloat(DRIVER, "throttle", 1)
     vehicle:AwakePhysics()
 end
 
