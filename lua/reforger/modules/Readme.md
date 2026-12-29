@@ -77,6 +77,8 @@ One set of functions for every vehicle base. Only LVS has an adapter for now.
   - `Reforger.Vehicle.GetAdapter(vehicle)` → Functions of its base or nil: seats, doors, state, keys, weapons, teams  
   - `GetMovement(vehicle)` of an adapter → `"ground"`, `"hover"`, `"water"` (drive with `PressKeys`), `"air"` (use `Fly`) or nil  
   - `CanFloat(vehicle)` of an adapter → true when it moves over water: boats and hovercraft  
+  - `Repair(vehicle, part)`, `Rearm(vehicle, part)`, `Refuel(vehicle, part)` of an adapter → restore `part` (0..1) of the maximum, true when something changed  
+  - `GetFuel(vehicle)` of an adapter → 0..1, nil without a fuel system  
   - `Reforger.Vehicle.GetTraceFilter(vehicle)` → Vehicle, its crew and their hitboxes  
   - `Reforger.Vehicle.AddAdapter(name, adapter)` → Adds a vehicle base  
 

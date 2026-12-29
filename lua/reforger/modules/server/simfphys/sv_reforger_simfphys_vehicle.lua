@@ -334,6 +334,69 @@ function SimfphysVehicle.PressFire(vehicle, ply, isPressed)
     end
 end
 
+-- Supplies, Simfphys weapons reload from an endless reserve, so there is no Rearm
+
+local function FixWheels(vehicle)
+    local isRepaired = false
+
+    for _, wheel in pairs(vehicle.Wheels or {}) do
+        if IsValid(wheel) and wheel:GetDamaged() then
+            wheel:SetDamaged(false)
+            isRepaired = true
+        end
+    end
+
+    return isRepaired
+end
+
+-- Same as the repair tool of Simfphys does at full health.
+local function FinishRepair(vehicle)
+    vehicle:SetOnFire(false)
+    vehicle:SetOnSmoke(false)
+
+    net.Start("simfphys_lightsfixall")
+        net.WriteEntity(vehicle)
+    net.Broadcast()
+
+    vehicle:OnRepaired()
+    hook.Run("simfphysOnRepaired", vehicle)
+end
+
+function SimfphysVehicle.Repair(vehicle, part)
+    if SimfphysVehicle.IsDestroyed(vehicle) then return false end
+
+    local health, max = vehicle:GetCurHealth(), vehicle:GetMaxHealth()
+    local isDamaged = health < max
+    if isDamaged then
+        health = math.min(health + max * part, max)
+        vehicle:SetCurHealth(health)
+    end
+
+    if health < max then return isDamaged end
+
+    local isBurning = vehicle:OnFire() or vehicle:OnSmoke()
+    local isFixed = FixWheels(vehicle) or isBurning
+    if not isDamaged and not isFixed then return false end
+
+    FinishRepair(vehicle)
+
+    return true
+end
+
+function SimfphysVehicle.GetFuel(vehicle)
+    local max = vehicle:GetMaxFuel()
+    if max > 0 then return math.Clamp(vehicle:GetFuel() / max, 0, 1) end
+end
+
+function SimfphysVehicle.Refuel(vehicle, part)
+    local fuel, max = vehicle:GetFuel(), vehicle:GetMaxFuel()
+    if fuel >= max then return false end
+
+    vehicle:SetFuel(math.min(fuel + max * part, max))
+
+    return true
+end
+
 -- Spawning
 
 local SPAWN_LIFT = Vector(0, 0, 25) -- same as in the spawn menu of Simfphys

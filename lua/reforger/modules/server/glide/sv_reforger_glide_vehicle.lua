@@ -28,7 +28,9 @@ local REVERSE_SPEED = 100 -- units/s, the brake of slower vehicles drives them b
 local ENGINE_INTERVAL = 1 -- seconds between attempts to start the engine
 local HELI_TILT = 25 -- degrees, the most a helicopter leans to speed up or to brake
 local HELI_SOFTNESS = 20 -- degrees of error for the full input
-local PLANE_BANK, PLANE_BANK_RATE = 65, 1.5 -- degrees, the most a plane leans in a turn and how much for every degree of turn
+local PLANE_BANK, PLANE_BANK_RATE = 65, 2.5 -- degrees, the most a plane leans in a turn and how much for every degree of turn
+local PLANE_TURN = 45 -- degrees, a plane turns to a place behind it in parts
+local PLANE_DROP, PLANE_DROP_RANGE, PLANE_LEVEL = 6, 20, 0.15 -- degrees the nose may be under the wanted pitch, then it leans less, down to this part
 local PLANE_ROLL_SOFTNESS, PLANE_PITCH_SOFTNESS, PLANE_YAW_SOFTNESS = 30, 12, 15 -- degrees of error for the full input
 local SHELL_SPEED, SHELL_GRAVITY = 10000, 700 -- same as in glide_projectile
 local MISSILE_SPEED = 3000 -- units/s, they start slow and reach 4000
@@ -293,6 +295,11 @@ function GlideVehicle.GetLiftSpeed(vehicle)
     return vehicle.PlaneParams.liftSpeed
 end
 
+-- In a steep bank the nose falls and the plane dives into the ground, so it levels the wings to bring it up.
+local function GetBankPart(noseDrop)
+    return math.Clamp(1 - (noseDrop - PLANE_DROP) / PLANE_DROP_RANGE, PLANE_LEVEL, 1)
+end
+
 function GlideVehicle.FlyPlane(vehicle, ply, yaw, pitch, isRolling)
     StartEngine(vehicle, ply)
 
@@ -301,12 +308,14 @@ function GlideVehicle.FlyPlane(vehicle, ply, yaw, pitch, isRolling)
 
     local angles = vehicle:GetAngles()
     local turning = body:GetAngleVelocity()
+    yaw = angles.y + math.Clamp(math.AngleDifference(yaw, angles.y), -PLANE_TURN, PLANE_TURN)
+
     local wanted = vehicle:WorldToLocal(vehicle:GetPos() + Angle(pitch, yaw, 0):Forward() * 1000)
     local yawError = math.deg(math.atan2(-wanted.y, wanted.x)) -- plus is right
     local pitchError = math.deg(math.atan2(-wanted.z, math.max(wanted.x, 1))) -- plus is down
 
     local bank = math.Clamp(-math.AngleDifference(yaw, angles.y) * PLANE_BANK_RATE, -PLANE_BANK, PLANE_BANK)
-    local roll = isRolling and 0 or bank
+    local roll = isRolling and 0 or bank * GetBankPart(math.AngleDifference(angles.p, pitch))
     local rollInput = math.Clamp((math.AngleDifference(roll, angles.r) - turning.x * 0.4) / PLANE_ROLL_SOFTNESS, -1, 1)
     local pitchInput = math.Clamp((pitchError - turning.y * 0.3) / PLANE_PITCH_SOFTNESS, -1, 1)
     local yawInput = math.Clamp((yawError + turning.z * 0.3) / PLANE_YAW_SOFTNESS, -1, 1)
@@ -345,6 +354,13 @@ end)
 
 -- Weapons
 
+-- The lock takes the seats of vehicles from other bases, not their bodies.
+local function GetLockedVehicle(target)
+    local parent = target:IsVehicle() and target:GetParent()
+
+    return IsValid(parent) and Reforger.Vehicle.GetAdapter(parent) and parent or target
+end
+
 local function GetDriverWeapons(vehicle)
     local guns = {}
 
@@ -352,13 +368,26 @@ local function GetDriverWeapons(vehicle)
         local isMissile = MISSILES[weapon.ClassName] == true
         local isCannon = isMissile or weapon.FireDelay >= CANNON_DELAY
 
+        local isHoming = weapon.EnableLockOn == true
+        local isEmpty = weapon.isReloading == true or weapon.MaxAmmo > 0 and weapon.ammo <= 0
+        local lockedOn
+
+        -- Only the selected weapon locks, 2 is a hard lock.
+        if isHoming and id == vehicle:GetWeaponIndex() and vehicle:GetLockOnState() == 2 then
+            local target = vehicle:GetLockOnTarget()
+            if IsValid(target) then lockedOn = GetLockedVehicle(target) end
+        end
+
         -- The weapon reloads by itself, an empty one is as good as a hot one.
         table.insert(guns, {
             id = id,
             delay = weapon.FireDelay,
             power = isCannon and 2 or weapon.ClassName == "explosive_cannon" and 1 or 0,
             isMissile = isMissile,
-            isHot = weapon.isReloading == true or weapon.MaxAmmo > 0 and weapon.ammo <= 0
+            isHot = isEmpty,
+            isHoming = isHoming,
+            isEmpty = isEmpty,
+            lockedOn = lockedOn
         })
     end
 
@@ -483,6 +512,61 @@ function GlideVehicle.PressFire(vehicle, ply, isPressed)
     GetInput(vehicle, ply).isFiring = isPressed == true
 
     if ply:GetVehicle() == GlideVehicle.GetDriverSeat(vehicle) then SetAction(vehicle, "attack", isPressed) end
+end
+
+-- Supplies, Glide vehicles have no fuel
+
+local function HasBrokenParts(vehicle)
+    for _, rotor in ipairs(vehicle.rotors or {}) do
+        if not IsValid(rotor) then return true end
+    end
+
+    for _, wheel in pairs(vehicle.wheels or {}) do
+        if IsValid(wheel) and wheel:IsBlown() then return true end
+    end
+
+    return false
+end
+
+-- Repair of Glide restores everything at once, so it is called only when the health is full.
+function GlideVehicle.Repair(vehicle, part)
+    if GlideVehicle.IsDestroyed(vehicle) then return false end
+
+    local chassis, max = vehicle:GetChassisHealth(), vehicle.MaxChassisHealth
+    local engine = vehicle:GetEngineHealth()
+    local isDamaged = chassis < max or engine < 1
+
+    if not isDamaged and not vehicle:GetIsEngineOnFire() and not HasBrokenParts(vehicle) then return false end
+
+    chassis, engine = math.min(chassis + max * part, max), math.min(engine + part, 1)
+    vehicle:SetChassisHealth(chassis)
+    vehicle:SetEngineHealth(engine)
+
+    if chassis >= max and engine >= 1 then
+        vehicle:Repair()
+    elseif vehicle.UpdateHealthOutputs then
+        vehicle:UpdateHealthOutputs()
+    end
+
+    return true
+end
+
+-- Turrets of Glide have endless ammo, only the weapons of the driver run out.
+function GlideVehicle.Rearm(vehicle, part)
+    local isAdded = false
+
+    for _, weapon in ipairs(vehicle.weapons or {}) do
+        local max = weapon.MaxAmmo or 0
+
+        if max > 0 and weapon.ammo < max then
+            weapon.ammo = math.min(weapon.ammo + Reforger.Vehicle.TakeAmmoStep(weapon, max, part), max)
+            isAdded = true
+        end
+    end
+
+    if isAdded then vehicle:MarkWeaponDataAsDirty() end
+
+    return isAdded
 end
 
 -- Spawning

@@ -724,6 +724,157 @@ function LVSVehicle.NeedsAmmo(vehicle)
     return false
 end
 
+-- Supplies
+
+-- Engines, armor, wheels and the vehicle itself have the same health functions.
+local function RestoreHealth(ent, part)
+    if not IsValid(ent) or not ent.GetHP or not ent.GetMaxHP or not ent.SetHP then return false end
+
+    local health, max = ent:GetHP(), ent:GetMaxHP()
+    if health >= max then return false end
+
+    ent:SetHP(math.min(health + max * part, max))
+
+    return true
+end
+
+local function IsBroken(ent)
+    return ent.GetDestroyed ~= nil and ent:GetDestroyed()
+end
+
+local function RestorePart(ent, part)
+    if not IsValid(ent) then return false end
+
+    local isRepaired = RestoreHealth(ent, part)
+    if not IsBroken(ent) or not ent.SetDestroyed then return isRepaired end
+
+    ent:SetDestroyed(false)
+
+    return true
+end
+
+-- Armor covers tracks and turrets too, they work again when OnRepaired is called.
+local function RestoreArmor(vehicle, part)
+    local isRepaired = false
+
+    for _, armor in pairs(vehicle.GetCrosshairFilterEnts and vehicle:GetCrosshairFilterEnts() or {}) do
+        if IsValid(armor) and armor:GetClass() == "lvs_armor" and RestorePart(armor, part) then
+            isRepaired = true
+            if armor:GetHP() >= armor:GetMaxHP() and armor.OnRepaired then armor:OnRepaired() end
+        end
+    end
+
+    return isRepaired
+end
+
+local function RestoreEngines(vehicle, part)
+    local isRepaired = vehicle.GetEngine ~= nil and RestorePart(vehicle:GetEngine(), part)
+
+    for _, engine in pairs(vehicle.GetEngines and vehicle:GetEngines() or {}) do
+        if RestorePart(engine, part) then isRepaired = true end
+    end
+
+    return isRepaired
+end
+
+local function IsWheelBroken(wheel)
+    return IsBroken(wheel) or wheel.IsTireDestroyed ~= nil and wheel:IsTireDestroyed()
+end
+
+local function FixWheel(wheel)
+    if not IsValid(wheel) then return false end
+
+    local isRepaired = RestoreHealth(wheel, 1)
+    if not IsWheelBroken(wheel) then return isRepaired end
+
+    if wheel.Repair then wheel:Repair() end
+    if wheel.RepairTire then wheel:RepairTire() end
+
+    return true
+end
+
+-- What waits for full health: wheels, the burning fuel tank and rotors.
+local function FinishRepair(vehicle)
+    local isRepaired = false
+
+    for _, wheel in pairs(vehicle.GetWheels and vehicle:GetWheels() or {}) do
+        if FixWheel(wheel) then isRepaired = true end
+    end
+
+    local tank = vehicle.GetFuelTank and vehicle:GetFuelTank()
+    if IsValid(tank) and tank.ExtinguishAndRepair and (IsBroken(tank) or tank:GetHP() < tank:GetMaxHP()) then
+        tank:ExtinguishAndRepair()
+        isRepaired = true
+    end
+
+    Reforger.Rotors.RepairRotors(vehicle)
+
+    return isRepaired
+end
+
+function LVSVehicle.Repair(vehicle, part)
+    if LVSVehicle.IsDestroyed(vehicle) then return false end
+
+    local isHull = RestoreHealth(vehicle, part)
+    local isArmor = RestoreArmor(vehicle, part)
+    local isEngine = RestoreEngines(vehicle, part)
+    local isRepaired = isHull or isArmor or isEngine
+
+    if vehicle:GetHP() < vehicle:GetMaxHP() then return isRepaired end
+
+    return FinishRepair(vehicle) or isRepaired
+end
+
+local function SyncAmmo(vehicle)
+    if vehicle.SetNWAmmo then vehicle:SetNWAmmo(vehicle:GetAmmo()) end
+
+    for _, pod in pairs(vehicle:GetPassengerSeats()) do
+        local handler = IsValid(pod) and pod.lvsGetWeapon and pod:lvsGetWeapon()
+        if IsValid(handler) then handler:SetNWAmmo(handler:GetAmmo()) end
+    end
+end
+
+function LVSVehicle.Rearm(vehicle, part)
+    local isAdded = false
+
+    for _, weapons in pairs(vehicle.WEAPONS or {}) do
+        for _, weapon in pairs(weapons) do
+            local max = weapon.Ammo or -1
+            local ammo = weapon._CurAmmo or max
+
+            if max > 0 and ammo < max then
+                weapon._CurAmmo = math.min(ammo + Reforger.Vehicle.TakeAmmoStep(weapon, max, part), max)
+                isAdded = true
+            end
+        end
+    end
+
+    if isAdded then SyncAmmo(vehicle) end
+
+    return isAdded
+end
+
+local function GetTank(vehicle)
+    local tank = vehicle.GetFuelTank and vehicle:GetFuelTank()
+    if IsValid(tank) and tank.GetFuel and tank.SetFuel then return tank end
+end
+
+-- The tank of LVS holds from 0 to 1.
+function LVSVehicle.GetFuel(vehicle)
+    local tank = GetTank(vehicle)
+    if tank then return math.Clamp(tank:GetFuel(), 0, 1) end
+end
+
+function LVSVehicle.Refuel(vehicle, part)
+    local tank = GetTank(vehicle)
+    if not tank or tank:GetFuel() >= 1 then return false end
+
+    tank:SetFuel(math.min(tank:GetFuel() + part, 1))
+    if tank:GetFuel() >= 1 and vehicle.OnRefueled then vehicle:OnRefueled() end
+
+    return true
+end
+
 -- Teams
 
 function LVSVehicle.GetPlayerTeam(ply)
