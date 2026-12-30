@@ -24,14 +24,14 @@ net.Receive("Reforger.NotifyBAddon", function()
     local count = net.ReadUInt(8)
     if count <= 0 then return end
 
-    chat.AddText(Color(255, 50, 50), "[Reforger] ⚠ One or more blacklisted addons are mounted on the server:")
+    chat.AddText(Color(255, 50, 50), "[Reforger] " .. language.GetPhrase("reforger_base.one_or_more_blacklisted_addons_are_mount"))
 
     for i = 1, count do
         local wsid = net.ReadString()
         local title = net.ReadString()
 
-        chat.AddText(Color(255, 100, 100), " - " .. title .. " (WSID: " .. wsid .. ")")
+        chat.AddText(Color(255, 100, 100), " " .. string.format(language.GetPhrase("reforger_base.wsid"), title, wsid))
     end
 
-    chat.AddText(Color(255, 50, 50), "[Reforger] These addons may cause bugs or break functionality.")
+    chat.AddText(Color(255, 50, 50), "[Reforger] " .. language.GetPhrase("reforger_base.these_addons_may_cause_bugs_or_break_fun"))
 end)

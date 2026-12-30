@@ -14,16 +14,16 @@ if not Reforger.Menu then return end -- old Reforger Base, no menu
 -- Prefixes are exact on purpose: Damage Reworked also has convars that start with "damage"
 -- Sections of the window, main ones are shown first.
 local SECTIONS = {
-    { title = "Damage", prefixes = { "damage.small", "damage.force", "damage.parts", "damage.ray", "damage.collision" },
+    { title = "#reforger_base.damage", prefixes = { "damage.small", "damage.force", "damage.parts", "damage.ray", "damage.collision" },
         main = { "damage.small.armored", "damage.force.default", "damage.parts.default", "damage.ray.length" } },
-    { title = "Fire", prefixes = { "fire" } },
-    { title = "Collisions", prefixes = { "collision" } },
-    { title = "Rotors", prefixes = { "rotor" } },
-    { title = "Engines", prefixes = { "engine" } },
-    { title = "Seats and headshots", prefixes = { "pod" },
+    { title = "#reforger_base.fire", prefixes = { "fire" } },
+    { title = "#reforger_base.collisions", prefixes = { "collision" } },
+    { title = "#reforger_base.rotors", prefixes = { "rotor" } },
+    { title = "#reforger_base.engines", prefixes = { "engine" } },
+    { title = "#reforger_base.seats_and_headshots", prefixes = { "pod" },
         main = { "pod.damage.direct", "pod.damage.traced", "pod.damage.armored", "pod.bounds.scale" } },
-    { title = "Memory of scripts", prefixes = { "garbage" } },
-    { title = "Updates", prefixes = { "update" } },
+    { title = "#reforger_base.memory_of_scripts", prefixes = { "garbage" } },
+    { title = "#reforger_base.updates", prefixes = { "update" } },
 }
 
 Reforger.Menu.AddPage("base", {

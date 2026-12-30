@@ -96,7 +96,7 @@ local function AddSetting(parent, item)
     Menu.Style.Label(label)
     label:SetText(Menu.GetLabel(info))
     label:SetMouseInputEnabled(true)
-    label:SetTooltip(info.help .. "\n" .. item.name .. Tools.LimitText(info) .. "\nDefault: " .. Tools.ShortValue(info.default))
+    label:SetTooltip(string.format(language.GetPhrase("reforger_base.default"), Menu.HelpOf(info), item.name, Tools.LimitText(info), Tools.ShortValue(info.default)))
 
     local isQuiet, control, show = false
 
@@ -194,7 +194,7 @@ local function Build()
     Menu.Style.ScrollBar(content)
     window.content = content
 
-    local all = AddButton(content, "All settings", function()
+    local all = AddButton(content, "#reforger_base.all_settings", function()
         ReleaseKeyboard()
         Menu.OpenWindow()
     end, true)
@@ -220,9 +220,9 @@ local function Build()
     end
 
     if Tools.IsAdmin() and Menu.State ~= "ready" then
-        height = height + AddNote(content, Menu.State == "timeout" and "No answer from the server" or "Loading...")
+        height = height + AddNote(content, Menu.State == "timeout" and "#reforger_base.no_answer_from_the_server" or "#reforger_base.loading")
     elseif #blocks == 0 then
-        height = height + AddNote(content, "Server settings are for admins only")
+        height = height + AddNote(content, "#reforger_base.server_settings_are_for_admins_only")
     end
 
     window:SetTall(math.min(HEADER + PADDING * 2 + height, ScrH() * MAX_HEIGHT))

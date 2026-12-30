@@ -32,7 +32,7 @@ local PAGE_ROW, SECTION_ROW = 36, 28
 local MAX_FOUND = 80
 local SEARCH_DELAY = 0.3 -- seconds
 local COUNT_INTERVAL = 0.5 -- seconds, changed settings in the list of addons
-local OTHER = "Other"
+local OTHER = "#reforger_base.other"
 local ICON = "icon16/brick.png"
 
 Menu.WindowWidgets = Menu.WindowWidgets or {} -- [name] = list of functions that show the value again
@@ -47,12 +47,22 @@ end
 
 -- The help text is easier to read than the name of a convar.
 local function GetLabel(info)
-    local text = string.match(info.help, "^(.-)%. ") or info.help
+    local help = Menu.HelpOf(info)
+    local text = string.match(help, "^(.-)%. ") or help
     text = string.gsub(text, "%s*%.?%s*1/0$", "")
 
     return text ~= "" and text or ShortName(info.name)
 end
 Menu.GetLabel = GetLabel
+
+-- string.lower knows only English letters.
+local function Lower(text)
+    return utf8.force(string.lower(text)):gsub("[\208\209][\128-\191]", function(letter)
+        local code = utf8.codepoint(letter)
+        if code >= 0x410 and code <= 0x42F then return utf8.char(code + 32) end
+        if code == 0x401 then return utf8.char(0x451) end
+    end)
+end
 
 local function CountChanged(names)
     local count = 0
@@ -135,7 +145,7 @@ local function AddRow(form, name)
     local label = vgui.Create("DLabel", row)
     Menu.Style.Label(label)
     label:SetMouseInputEnabled(true)
-    label:SetTooltip(info.help .. "\n" .. name .. Tools.LimitText(info) .. "\nDefault: " .. Tools.ShortValue(info.default))
+    label:SetTooltip(string.format(language.GetPhrase("reforger_base.default"), Menu.HelpOf(info), name, Tools.LimitText(info), Tools.ShortValue(info.default)))
     label.reforgerStyled = true
 
     local isQuiet, isChanged, control, show, reset = false, false
@@ -158,7 +168,7 @@ local function AddRow(form, name)
 
         reset = vgui.Create("DImageButton", row)
         reset:SetImage("icon16/arrow_undo.png")
-        reset:SetTooltip("Reset to " .. Tools.ShortValue(info.default))
+        reset:SetTooltip(string.format(language.GetPhrase("reforger_base.reset_to_s"), Tools.ShortValue(info.default)))
         reset.DoClick = function()
             Menu.Change(name, info.default)
             Menu.Apply(name, true)
@@ -277,7 +287,7 @@ local function GetSections(page)
         if page.sections then
             table.Add(other.names, groups[group])
         else
-            table.insert(list, { title = string.upper(string.sub(group, 1, 1)) .. string.sub(group, 2), names = groups[group] })
+            table.insert(list, { title = Menu.GroupTitle(page, group), names = groups[group] })
         end
     end
 
@@ -300,7 +310,7 @@ end
 local function AddHeading(title, names)
     local C = Colors()
     local count, changed = #names, CountChanged(names)
-    local note = count .. " settings" .. (changed > 0 and ", " .. changed .. " changed" or "")
+    local note = string.format(language.GetPhrase("reforger_base.settings_count"), count) .. (changed > 0 and ", " .. string.format(language.GetPhrase("reforger_base.changed_count"), changed) or "")
 
     local heading = vgui.Create("DPanel", window.list)
     heading:Dock(TOP)
@@ -339,7 +349,7 @@ local function AddRows(form, names)
         end
     end
 
-    if count == 0 then AddText(form, window.isChangedOnly and "Nothing was changed here." or "No settings.") end
+    if count == 0 then AddText(form, window.isChangedOnly and "#reforger_base.nothing_was_changed_here" or "#reforger_base.no_settings") end
 end
 
 local function ShowSection(page, section)
@@ -351,7 +361,7 @@ local function ShowSection(page, section)
     AddRows(form, isShort and section.main or section.names)
     if not isShort then return end
 
-    AddButton(form, "Show all settings (" .. #section.names .. ")", function()
+    AddButton(form, string.format(language.GetPhrase("reforger_base.show_all_settings"), #section.names), function()
         window.isAll = true
         Menu.RefreshWindow()
     end)
@@ -362,11 +372,11 @@ local Select
 -- Sections of the addon as big buttons, with the number of changed settings.
 local function AddOverview(page)
     local C = Colors()
-    local form = AddCard("Sections")
+    local form = AddCard("#reforger_base.sections")
 
     for _, section in ipairs(GetSections(page)) do
         local changed = CountChanged(section.names)
-        local note = #section.names .. (changed > 0 and "  ·  " .. changed .. " changed" or "")
+        local note = #section.names .. (changed > 0 and "  ·  " .. string.format(language.GetPhrase("reforger_base.changed_count"), changed) or "")
 
         local button = vgui.Create("DButton", form)
         button:SetText("")
@@ -418,7 +428,8 @@ local function ShowFound(text)
         local names = {}
 
         for _, name in ipairs(Menu.PageNames(page)) do
-            local isFound = string.find(string.lower(name .. " " .. Menu.Values[name].help), text, 1, true)
+            local info = Menu.Values[name]
+            local isFound = string.find(Lower(name .. " " .. info.help .. " " .. Menu.HelpOf(info)), Lower(text), 1, true)
 
             if isFound and IsShown(name) and count < MAX_FOUND then
                 table.insert(names, name)
@@ -429,7 +440,7 @@ local function ShowFound(text)
         if #names > 0 then AddRows(AddCard(page.title), names) end
     end
 
-    if count == 0 then AddText(AddCard("Search"), "Nothing found.") end
+    if count == 0 then AddText(AddCard("#reforger_base.search"), "#reforger_base.nothing_found") end
 end
 
 -- Window ----------------------------------------------------------------------
@@ -443,9 +454,9 @@ local function FillList()
     Menu.WindowWidgets = {}
     window.list:Clear()
 
-    if not Tools.IsAdmin() then return AddText(AddCard("Reforger"), "Only admins can see these settings.") end
-    if Menu.State == "timeout" then return AddText(AddCard("Reforger"), "No answer from the server. Press Refresh.") end
-    if Menu.State ~= "ready" then return AddText(AddCard("Reforger"), "Loading...") end
+    if not Tools.IsAdmin() then return AddText(AddCard("Reforger"), "#reforger_base.only_admins_can_see_these_settings") end
+    if Menu.State == "timeout" then return AddText(AddCard("Reforger"), "#reforger_base.no_answer_from_the_server_press_refresh") end
+    if Menu.State ~= "ready" then return AddText(AddCard("Reforger"), "#reforger_base.loading") end
 
     if window.search ~= "" then return ShowFound(window.search) end
 
@@ -568,7 +579,7 @@ local function AddTop(parent)
     local refresh = vgui.Create("DButton", top)
     refresh:Dock(RIGHT)
     refresh:SetWide(80)
-    refresh:SetText("Refresh")
+    refresh:SetText("#reforger_base.refresh")
     refresh.DoClick = Menu.Refresh
     Menu.Style.Button(refresh)
 
@@ -576,7 +587,7 @@ local function AddTop(parent)
     changed:Dock(RIGHT)
     changed:DockMargin(8, 0, 8, 0)
     changed:SetWide(110)
-    changed:SetText("Only changed")
+    changed:SetText("#reforger_base.only_changed")
     changed.isOn = false
     changed.DoClick = function(self)
         self.isOn = not self.isOn
@@ -592,7 +603,7 @@ local function AddTop(parent)
 
     local entry = vgui.Create("DTextEntry", top)
     entry:Dock(FILL)
-    entry:SetPlaceholderText("Search in all addons")
+    entry:SetPlaceholderText("#reforger_base.search_in_all_addons")
     entry:SetUpdateOnType(true)
     Menu.Style.Entry(entry)
     entry.OnValueChange = function(_, text)

@@ -88,6 +88,23 @@ local function Capitalize(text)
     return string.upper(string.sub(text, 1, 1)) .. string.sub(text, 2)
 end
 
+-- Text of a key of resource/localization, or the given text when there is no such key.
+function Menu.Phrase(key, fallback)
+    local text = language.GetPhrase(key)
+    return text ~= key and text or fallback
+end
+
+-- The server sends the help in English, translations are found by the name of the convar.
+-- info.help itself must stay English: "1/0" in it makes a checkbox.
+function Menu.HelpOf(info)
+    if info.help == "" then return "" end
+    return Menu.Phrase("convar." .. info.name, info.help)
+end
+
+function Menu.GroupTitle(page, group)
+    return Menu.Phrase("convar.group." .. page.id .. "." .. group, Capitalize(group))
+end
+
 local function Parts(text)
     local parts = {}
     for part in string.gmatch(text, "[^%.]+") do parts[#parts + 1] = part end
@@ -402,9 +419,9 @@ local function WidgetKind(info)
 end
 
 local function LimitText(info)
-    if info.min and info.max then return " (" .. info.min .. " to " .. info.max .. ")" end
-    if info.min then return " (from " .. info.min .. ")" end
-    if info.max then return " (up to " .. info.max .. ")" end
+    if info.min and info.max then return " " .. string.format(language.GetPhrase("reforger_base.limit_both"), info.min, info.max) end
+    if info.min then return " " .. string.format(language.GetPhrase("reforger_base.limit_min"), info.min) end
+    if info.max then return " " .. string.format(language.GetPhrase("reforger_base.limit_max"), info.max) end
 
     return ""
 end
@@ -553,11 +570,11 @@ local function AddConvar(page, form, name, label)
     end
 
     if info.help ~= "" then
-        form:ControlHelp(info.help .. (kind == "number" and LimitText(info) or ""))
+        form:ControlHelp(Menu.HelpOf(info) .. (kind == "number" and LimitText(info) or ""))
     end
 
     if super then
-        resetButton = AddButton(form, "Reset to " .. ShortValue(info.default), function()
+        resetButton = AddButton(form, string.format(language.GetPhrase("reforger_base.reset_to_s"), ShortValue(info.default)), function()
             Menu.Change(name, info.default)
             widget.Update(true)
         end)
@@ -643,7 +660,7 @@ local function AddAutomaticList(page, panel, names)
         if folded == nil then folded = #titles >= FOLD_FROM end
 
         local category = vgui.Create("DForm", panel)
-        category:SetLabel(Capitalize(title))
+        category:SetLabel(Menu.GroupTitle(page, title))
         panel:AddItem(category)
 
         for _, item in ipairs(items) do
@@ -668,17 +685,17 @@ function Menu.BuildPage(page)
     panel:Clear()
 
     if not IsAdmin() then
-        AddNote(panel, "Only admins can see these settings.")
-        AddButton(panel, "Refresh", function() Menu.OpenPage(page.id, panel) end)
+        AddNote(panel, "#reforger_base.only_admins_can_see_these_settings")
+        AddButton(panel, "#reforger_base.refresh", function() Menu.OpenPage(page.id, panel) end)
         return
     end
 
     if Menu.State ~= "ready" then
         if Menu.State == "timeout" then
-            AddNote(panel, "No answer from the server. Try again.")
-            AddButton(panel, "Refresh", Menu.Refresh)
+            AddNote(panel, "#reforger_base.no_answer_from_the_server_try_again")
+            AddButton(panel, "#reforger_base.refresh", Menu.Refresh)
         else
-            AddNote(panel, "Loading...")
+            AddNote(panel, "#reforger_base.loading")
         end
 
         return
@@ -687,33 +704,33 @@ function Menu.BuildPage(page)
     local names = Menu.PageNames(page)
 
     if #names == 0 then
-        AddNote(panel, "No settings found. This addon is not on the server.")
-        AddButton(panel, "Refresh", Menu.Refresh)
+        AddNote(panel, "#reforger_base.no_settings_found_this_addon_is_not_on_t")
+        AddButton(panel, "#reforger_base.refresh", Menu.Refresh)
         return
     end
 
     if not IsSuper() then
-        AddNote(panel, "You can see the values. Only superadmins can change them.")
+        AddNote(panel, "#reforger_base.you_can_see_the_values_only_superadmins")
     end
 
-    AddButton(panel, "Refresh", Menu.Refresh)
+    AddButton(panel, "#reforger_base.refresh", Menu.Refresh)
 
     if page.build then
         local ok, err = pcall(page.build, panel, MakeHelper(page, panel))
 
         if not ok then
             Log("page " .. page.id .. ": " .. tostring(err))
-            AddNote(panel, "This page has an error. See the console.")
+            AddNote(panel, "#reforger_base.this_page_has_an_error_see_the_console")
         end
     end
 
     AddAutomaticList(page, panel, names)
 
     if IsSuper() then
-        AddButton(panel, "Reset this page", function()
-            Derma_Query("Set every setting of this page back to its default?", "Reset " .. page.title,
-                "Reset", function() ResetPage(page) end,
-                "Cancel", function() end)
+        AddButton(panel, "#reforger_base.reset_this_page", function()
+            Derma_Query("#reforger_base.set_every_setting_of_this_page_back_to_i", string.format(language.GetPhrase("reforger_base.reset"), page.title),
+                "#reforger_base.reset_2", function() ResetPage(page) end,
+                "#reforger_base.cancel", function() end)
         end)
     end
 end
@@ -756,8 +773,8 @@ end)
 
 hook.Add("PopulateToolMenu", "Reforger.Menu", function()
     spawnmenu.AddToolMenuOption(TAB, CATEGORY, "Reforger.Window", "Open settings", "", "", function(panel)
-        panel:Help("All settings are in one window. Console: reforger_menu. Main ones are also in the context menu (C), icon Reforger.")
-        AddButton(panel, "Open settings", function() Menu.OpenWindow() end)
+        panel:Help("#reforger_base.all_settings_are_in_one_window_console_r")
+        AddButton(panel, "#reforger_base.open_settings", function() Menu.OpenWindow() end)
 
         for _, page in ipairs(Menu.SortedPages()) do
             AddButton(panel, page.title, function() Menu.OpenWindow(page.id) end)

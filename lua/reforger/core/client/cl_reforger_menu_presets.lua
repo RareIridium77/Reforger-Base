@@ -42,6 +42,21 @@ local function IsSame(first, second)
     return first == second
 end
 
+-- Presets are found by the English title, only the shown text is translated. Own ones are named by the player.
+local function GetPhraseKey(page, preset)
+    return "convar.preset." .. page.id .. "." .. string.gsub(string.lower(preset.title), "[^%w]+", "_")
+end
+
+local function TitleOf(page, preset)
+    if preset.title == DEFAULT then return language.GetPhrase("reforger_base.preset_default") end
+    return preset.isOwn and preset.title or Menu.Phrase(GetPhraseKey(page, preset), preset.title)
+end
+
+local function HelpOf(page, preset)
+    if preset.title == DEFAULT then return language.GetPhrase("reforger_base.preset_default_help") end
+    return preset.isOwn and preset.help or Menu.Phrase(GetPhraseKey(page, preset) .. ".help", preset.help)
+end
+
 local function FindPreset(list, title)
     for index, preset in ipairs(list) do
         if string.lower(preset.title) == string.lower(title) then return preset, index end
@@ -124,7 +139,7 @@ end
 -- Both kinds ------------------------------------------------------------------
 
 function Menu.GetPresets(page)
-    local list = { { title = DEFAULT, help = "Every setting of this page goes back to its default.", values = {}, isOwn = true } }
+    local list = { { title = DEFAULT, help = "", values = {}, isOwn = true } }
 
     table.Add(list, Menu.Presets[page.id] or {})
     table.Add(list, GetSaved(page.id))
@@ -204,9 +219,9 @@ local function AddButton(form, text, onClick)
 end
 
 local function AskName(page)
-    Derma_StringRequest("Save settings", "Name of the preset. The same name replaces an own preset.", page.chosenPreset or "", function(title)
+    Derma_StringRequest("#reforger_base.save_settings", "#reforger_base.name_of_the_preset_the_same_name_replace", page.chosenPreset or "", function(title)
         if not Menu.SavePreset(page, title) then
-            Derma_Message("This name is empty or belongs to a ready preset.", "Save settings", "OK")
+            Derma_Message("#reforger_base.this_name_is_empty_or_belongs_to_a_ready", "#reforger_base.save_settings", "OK")
             return
         end
 
@@ -216,18 +231,18 @@ local function AskName(page)
 end
 
 local function AskDelete(page, preset)
-    Derma_Query("Delete the preset " .. preset.title .. "? The settings stay as they are.", "Delete preset",
-        "Delete", function()
+    Derma_Query(string.format(language.GetPhrase("reforger_base.delete_the_preset_s_the_settings_stay_as"), preset.title), "#reforger_base.delete_preset",
+        "#reforger_base.delete", function()
             Menu.DeletePreset(page, preset.title)
             page.chosenPreset = nil
             Menu.RefreshWindow()
         end,
-        "Cancel", function() end)
+        "#reforger_base.cancel", function() end)
 end
 
 function Menu.BuildPresets(page, panel)
     local form = vgui.Create("DForm", panel)
-    form:SetLabel("Presets")
+    form:SetLabel("#reforger_base.presets")
     form:Dock(TOP)
     form:DockMargin(12, 10, 12, 0)
 
@@ -243,7 +258,7 @@ function Menu.BuildPresets(page, panel)
         nextCheck = SysTime() + CHECK_INTERVAL
 
         local now = Menu.GetActivePreset(page)
-        local text = "Now: " .. (now and now.title or "own settings, not saved")
+        local text = string.format(language.GetPhrase("reforger_base.preset_now"), now and TitleOf(page, now) or language.GetPhrase("reforger_base.preset_not_saved"))
         if status:GetText() ~= text then status:SetText(text) end
     end
 
@@ -251,29 +266,29 @@ function Menu.BuildPresets(page, panel)
     box:SetSortItems(false)
     form:AddItem(box)
 
-    local help = form:ControlHelp(chosen.help)
+    local help = form:ControlHelp(HelpOf(page, chosen))
     local deleteButton
 
     for _, preset in ipairs(list) do
         local isSaved = preset.isOwn and preset.title ~= DEFAULT
-        box:AddChoice(isSaved and preset.title .. " (own)" or preset.title, preset, preset == chosen)
+        box:AddChoice(isSaved and string.format(language.GetPhrase("reforger_base.own"), preset.title) or TitleOf(page, preset), preset, preset == chosen)
     end
 
     local function Choose(preset)
         chosen, page.chosenPreset = preset, preset.title
-        help:SetText(preset.help)
+        help:SetText(HelpOf(page, preset))
         deleteButton:SetEnabled(preset.isOwn == true and preset.title ~= DEFAULT)
     end
 
     box.OnSelect = function(_, _, _, preset) Choose(preset) end
 
-    AddButton(form, "Apply", function()
+    AddButton(form, "#reforger_base.apply", function()
         Menu.ApplyPreset(page, chosen)
         nextCheck = 0
     end)
 
-    AddButton(form, "Save current settings as...", function() AskName(page) end)
-    deleteButton = AddButton(form, "Delete own preset", function() AskDelete(page, chosen) end)
+    AddButton(form, "#reforger_base.save_current_settings_as", function() AskName(page) end)
+    deleteButton = AddButton(form, "#reforger_base.delete_own_preset", function() AskDelete(page, chosen) end)
     deleteButton:SetEnabled(chosen.isOwn == true and chosen.title ~= DEFAULT)
 
     if Menu.Style then
